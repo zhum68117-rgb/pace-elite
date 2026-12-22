@@ -39,8 +39,7 @@ internal fun PaceWeekStrip(week: PlanWeek, selection: String, store: PaceStore, 
     val position = animateFloatAsState(index.coerceAtLeast(0).toFloat(), spring(.61f, 485f), label = "Selected day")
     Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(c.surfaceContainerHigh.copy(alpha = .32f))
-            .border(.7.dp, c.outline.copy(alpha = .45f), RoundedCornerShape(20.dp))
+            .background(c.surfaceContainerHigh.copy(alpha = .55f))
             .padding(2.dp)
     ) {
         if (index >= 0) Box(Modifier.matchParentSize()) {
@@ -78,8 +77,8 @@ internal fun PaceWeekStrip(week: PlanWeek, selection: String, store: PaceStore, 
                     .semantics { contentDescription = day.iso + " " + day.calendarTitle + if (done) " 已完成" else "" }
                     .selectable(selected, role = Role.Tab) { onDay(day.iso) }
                     .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(day.dow, color = label.value.copy(alpha = .85f), fontSize = 11.sp)
-                    Text(day.iso.takeLast(2).trimStart('0'), modifier = Modifier.pacePop(selected, .15f), color = label.value, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(day.dow, color = label.value.copy(alpha = .85f), fontSize = 11.sp, fontFamily = PaceMono)
+                    Text(day.iso.takeLast(2).trimStart('0'), modifier = Modifier.pacePop(selected, .15f), color = label.value, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = PaceMono)
                     Text(day.calendarTitle, color = if (day.isNotice && !selected) dot else label.value, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(5.dp))
                     val width = androidx.compose.animation.core.animateDpAsState(

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -18,12 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,54 +53,39 @@ internal object PaceVisual {
     }
 }
 
+/** Tiny 2×2 dot-matrix glyph: the single recurring Nothing-style motif. */
 @Composable
-internal fun PaceBrandMark(modifier: Modifier = Modifier, radius: Dp = 11.dp) {
-    val shape = RoundedCornerShape(radius)
-    Box(
-        modifier
-            .shadow(6.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = .12f),
-                spotColor = PaceVisual.Blue.copy(alpha = .24f))
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF3F6FE8), Color(0xFF264EC5))))
-            .border(.6.dp, Color.White.copy(alpha = .26f), shape),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val left = w * .28f
-            val top = h * .21f
-            val stemW = w * .16f
-            val stemH = h * .60f
-            val bowlW = w * .46f
-            val bowlH = h * .37f
-            drawRoundRect(
-                Color.White,
-                topLeft = Offset(left, top),
-                size = Size(stemW, stemH),
-                cornerRadius = CornerRadius(stemW / 2f)
-            )
-            drawRoundRect(
-                Color.White,
-                topLeft = Offset(left, top),
-                size = Size(bowlW, bowlH),
-                cornerRadius = CornerRadius(bowlH * .48f)
-            )
-            val hl = left + stemW * .95f
-            val ht = top + bowlH * .28f
-            val hw = bowlW * .54f
-            val hh = bowlH * .44f
-            drawRoundRect(
-                Brush.linearGradient(listOf(Color(0xFF3F6FE8), Color(0xFF264EC5)), start = Offset(0f, 0f), end = Offset(w, h)),
-                topLeft = Offset(hl, ht),
-                size = Size(hw, hh),
-                cornerRadius = CornerRadius(hh / 2f)
-            )
+internal fun PaceGlyphDots(modifier: Modifier = Modifier, tint: Color, lit: Float = 1f) {
+    Canvas(modifier) {
+        val r = size.minDimension * .17f
+        val xs = floatArrayOf(size.width * .27f, size.width * .73f)
+        val ys = floatArrayOf(size.height * .27f, size.height * .73f)
+        for (y in ys) for (x in xs) {
+            drawCircle(tint.copy(alpha = .30f + .70f * lit), r, Offset(x, y))
         }
     }
 }
 
-/** Quiet tonal tile shared by list rows and page headers. */
+/** Technical monospace for dates, counts and numeric read-outs. */
+internal val PaceMono = FontFamily.Monospace
+
+@Composable
+internal fun PaceBrandMark(modifier: Modifier = Modifier, radius: Dp = 11.dp) {
+    val shape = RoundedCornerShape(radius)
+    Image(
+        painter = painterResource(R.drawable.pace_brand),
+        contentDescription = "Pace Elite",
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .shadow(8.dp, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = .20f),
+                spotColor = Color.Black.copy(alpha = .26f))
+            .clip(shape)
+            .border(.6.dp, Color.White.copy(alpha = .12f), shape)
+    )
+}
+
+/** Bare accent glyph: grouping comes from typography and paper blocks, not decorative tiles. */
 @Composable
 internal fun PaceIconBadge(
     icon: V4IconKind,
@@ -107,16 +94,7 @@ internal fun PaceIconBadge(
     size: Dp = 36.dp
 ) {
     val c = MiuixTheme.colorScheme
-    val accent = tint ?: c.primary
-    val shape = RoundedCornerShape(size * .30f)
-    Box(
-        modifier.size(size).clip(shape)
-            .background(Brush.linearGradient(listOf(c.surfaceContainerHigh.copy(alpha = .88f), c.surfaceContainerHigh.copy(alpha = .60f))))
-            .border(.7.dp, c.outline.copy(alpha = .58f), shape),
-        contentAlignment = Alignment.Center
-    ) {
-        V4Icon(icon, accent, Modifier.size(size * .52f))
-    }
+    V4Icon(icon, tint ?: c.primary, modifier.size(size * .68f))
 }
 
 @Composable
@@ -127,14 +105,17 @@ internal fun PaceChoiceChip(
     modifier: Modifier = Modifier
 ) {
     val c = MiuixTheme.colorScheme
+    val dark = c.onBackground.luminance() > .5f
     val shape = RoundedCornerShape(50)
-    val fill by animateColorAsState(
-        if (selected) c.primary else c.surfaceContainerHigh.copy(alpha = .50f),
-        label = "Choice chip fill"
-    )
+    val inkFill = if (dark) Color(0xFFF2F4F8) else Color(0xFF111318)
+    val fill by animateColorAsState(if (selected) inkFill else Color.Transparent, label = "Choice chip fill")
     val ink by animateColorAsState(
-        if (selected) c.onPrimary else c.onBackground,
+        if (selected) (if (dark) Color(0xFF0B0C0F) else Color.White) else c.onBackground,
         label = "Choice chip ink"
+    )
+    val line by animateColorAsState(
+        if (selected) Color.Transparent else c.outline.copy(alpha = .95f),
+        label = "Choice chip line"
     )
     Box(
         modifier
@@ -142,7 +123,7 @@ internal fun PaceChoiceChip(
             .pacePop(selected, .035f)
             .clip(shape)
             .background(fill)
-            .border(.8.dp, if (selected) Color.Transparent else c.outline.copy(alpha = .72f), shape)
+            .border(1.dp, line, shape)
             .toggleable(value = selected, role = Role.RadioButton, onValueChange = { if (it) onClick() })
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -158,7 +139,7 @@ internal fun PaceChoiceChip(
     }
 }
 
-/** Refined segmented control: neutral inset track with an elevated selected thumb. */
+/** Hairline track with a monochrome ink thumb: Nothing OS style segmented control. */
 @Composable
 internal fun PaceSegmentedChoice(
     options: List<Pair<String, String>>,
@@ -174,8 +155,7 @@ internal fun PaceSegmentedChoice(
         modifier
             .fillMaxWidth()
             .clip(trackShape)
-            .background(c.surfaceContainerHigh.copy(alpha = .52f))
-            .border(.75.dp, c.outline.copy(alpha = .55f), trackShape)
+            .border(1.dp, c.outline.copy(alpha = .95f), trackShape)
             .padding(3.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -184,21 +164,17 @@ internal fun PaceSegmentedChoice(
         options.forEach { (key, label) ->
             val isSelected = key == selected
             val thumb by animateColorAsState(
-                if (isSelected) (if (dark) Color(0xFF2B3340) else Color.White) else Color.Transparent,
+                if (isSelected) (if (dark) Color(0xFFF2F4F8) else Color(0xFF111318)) else Color.Transparent,
                 animationSpec = spring(dampingRatio = .78f, stiffness = 560f),
                 label = "Segment thumb"
             )
             val ink by animateColorAsState(
-                if (isSelected) c.primary else c.onBackgroundVariant,
+                if (isSelected) (if (dark) Color(0xFF0B0C0F) else Color.White) else c.onBackgroundVariant,
                 label = "Segment ink"
             )
             Box(
                 Modifier
                     .weight(1f)
-                    .then(if (isSelected) Modifier.shadow(4.dp, itemShape, clip = false,
-                        ambientColor = Color.Black.copy(alpha = if (dark) .28f else .07f),
-                        spotColor = Color.Black.copy(alpha = if (dark) .30f else .10f))
-                    else Modifier)
                     .pacePop(isSelected, .025f)
                     .elasticPress(depth = .03f)
                     .clip(itemShape)
@@ -227,9 +203,9 @@ internal fun PaceProgressBar(fraction: Float, modifier: Modifier = Modifier) {
     val safe = fraction.coerceIn(0f, 1f)
     Box(
         modifier
-            .height(5.dp)
+            .height(4.dp)
             .clip(CircleShape)
-            .background(c.onBackground.copy(alpha = .09f))
+            .background(c.onBackground.copy(alpha = .10f))
     ) {
         if (safe > 0f) {
             Box(

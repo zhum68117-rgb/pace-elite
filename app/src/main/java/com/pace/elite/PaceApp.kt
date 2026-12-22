@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -77,8 +76,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -102,17 +99,8 @@ import org.json.JSONObject
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassNavigationBar
-import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Contacts
-import top.yukonga.miuix.kmp.icon.extended.Home
-import top.yukonga.miuix.kmp.icon.extended.Messages
 import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Tasks
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -122,24 +110,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
-
-private val RunnerIcon: ImageVector by lazy {
-    ImageVector.Builder("Runner", 24.dp, 24.dp, 24f, 24f)
-        .addPath(
-            pathData = PathParser().parsePathString("M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 1.1v4.7h2v-3.4l1.8-.4-1.8 8.9-4.8-1-.4 2 7 1.4z").toNodes(),
-            fill = SolidColor(Color.Black)
-        )
-        .build()
-}
-
-private val MeIcon: ImageVector by lazy {
-    ImageVector.Builder("Me", 24.dp, 24.dp, 24f, 24f)
-        .addPath(
-            pathData = PathParser().parsePathString("M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z").toNodes(),
-            fill = SolidColor(Color.Black)
-        )
-        .build()
-}
 
 @Composable
 fun PaceApp(store: PaceStore, garmin: GarminService) {
@@ -156,29 +126,29 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         onPrimary = Color(0xFF10264F),
         primaryVariant = blue,
         primaryContainer = Color(0xFF213760),
-        background = Color(0xFF0A0C10),
+        background = Color(0xFF060709),
         onBackground = Color(0xFFF2F4F8),
         onBackgroundVariant = Color(0xFF9CA5B4),
-        surface = Color(0xFF0D1015),
-        surfaceContainer = Color(0xFF13171D),
-        surfaceContainerHigh = Color(0xFF1B212A),
+        surface = Color(0xFF0C0E12),
+        surfaceContainer = Color(0xFF0E1014),
+        surfaceContainerHigh = Color(0xFF16191F),
         onSurfaceContainerHigh = Color(0xFFE4E8F0),
-        outline = Color(0xFF2B323D),
-        dividerLine = Color(0xFF222832)
+        outline = Color(0xFF262A31),
+        dividerLine = Color(0xFF1C1F25)
     ) else lightColorScheme(
         primary = blue,
         onPrimary = Color.White,
         primaryVariant = blue,
         primaryContainer = Color(0xFFE3EAFF),
-        background = Color(0xFFF4F5F7),
+        background = Color(0xFFF1F2F4),
         onBackground = Color(0xFF12151A),
         onBackgroundVariant = Color(0xFF646C79),
         surface = Color(0xFFF7F8FA),
         surfaceContainer = Color.White,
-        surfaceContainerHigh = Color(0xFFECEFF4),
+        surfaceContainerHigh = Color(0xFFEBEDF1),
         onSurfaceContainerHigh = Color(0xFF191D24),
-        outline = Color(0xFFDCE1E9),
-        dividerLine = Color(0xFFE5E8EE)
+        outline = Color(0xFFDDE0E6),
+        dividerLine = Color(0xFFE3E6EB)
     )
     val view = LocalView.current
     SideEffect {
@@ -553,25 +523,12 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                     enter = slideInVertically(spring(.76f, 430f)) { it } + fadeIn(tween(210)),
                     exit = slideOutVertically(tween(190)) { it } + fadeOut(tween(140))
                 ) {
-                    GlassNavigationBar(
-                        items = listOf(
-                            GlassNavigationItem(MiuixIcons.Regular.Home, "主页", "主页"),
-                            GlassNavigationItem(RunnerIcon, "训练", "训练"),
-                            GlassNavigationItem(MiuixIcons.Regular.Messages, "教练", "教练"),
-                            GlassNavigationItem(MeIcon, "我的", "我的")
-                        ),
+                    PaceTabBar(
                         selectedIndex = tab,
                         onSelect = { if (page == null) selectTab(it) },
                         backdrop = if (realGlass) contentBackdrop else null,
-                        style = GlassDefaults.style(dark),
-                        material = GlassMaterials.puredThinGlass(dark),
-                        height = 62.dp,
-                        selectedColor = colors.primary,
-                        unselectedColor = colors.onBackgroundVariant.copy(alpha = .90f),
-                        indicatorColor = colors.primary.copy(alpha = .11f),
-                        indicatorPressedColor = colors.primary.copy(alpha = .18f),
-                        defaultWindowInsetsPadding = false,
-                        modifier = Modifier.padding(horizontal = 18.dp)
+                        dark = dark,
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
                 AnimatedContent(
@@ -672,7 +629,7 @@ private fun PaceHeader(scene: PaceRoute, dark: Boolean, onBack: () -> Unit, onSe
             onSettings = if (tab == 3) onSettings else null,
             icon = when (tab) {
                 1 -> V4IconKind.Calendar
-                2 -> V4IconKind.Ai
+                2 -> V4IconKind.Coach
                 3 -> V4IconKind.Profile
                 else -> null
             },
@@ -683,32 +640,10 @@ private fun PaceHeader(scene: PaceRoute, dark: Boolean, onBack: () -> Unit, onSe
 
 @Composable
 internal fun PaceBackground(modifier: Modifier, dark: Boolean, tab: Int) {
-    val drift = animateFloatAsState(tab.toFloat(), spring(.88f, 120f), label = "Palette")
-    val base = if (dark) listOf(Color(0xFF090B0F), Color(0xFF0B0E13), Color(0xFF090C10))
-        else listOf(Color(0xFFF4F5F7), Color(0xFFF8F9FB), Color(0xFFF1F3F7))
-    Canvas(modifier.background(Brush.verticalGradient(base))) {
-        val w = size.width
-        val h = size.height
-        val t = drift.value / 3f
-        fun glow(x: Float, y: Float, radius: Float, tint: Color) {
-            val center = Offset(x * w, y * h)
-            val r = radius * w
-            drawCircle(Brush.radialGradient(listOf(tint, tint.copy(alpha = 0f)), center, r), r, center)
-        }
-        // Barely-there light wash for depth without saturated color blocks.
-        drawRect(
-            Brush.linearGradient(
-                listOf(Color.White.copy(alpha = if (dark) .028f else .32f),
-                    Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0f)),
-                start = Offset(w * .06f, 0f), end = Offset(w * .82f, h * .68f)
-            )
-        )
-        glow(.02f + .55f * t, -.05f, .98f, if (dark) Color(0x33204A9E) else Color(0x385F83F0))
-        glow(.98f - .20f * t, .22f, .74f, if (dark) Color(0x261A7E7B) else Color(0x2848A0D0))
-        glow(-.10f + .45f * t, .76f, .78f, if (dark) Color(0x1E6258C9) else Color(0x1E6D78D8))
-        glow(.96f, .96f, .64f, if (dark) Color(0x1C2A6AA8) else Color(0x1E58A8B0))
-        glow(.46f, .40f, .44f, if (dark) Color(0x16FFFFFF) else Color(0x33FFFFFF))
-    }
+    // Flat graphite wash: no colour blooms, no gradients that compete with content.
+    val base = if (dark) listOf(Color(0xFF060709), Color(0xFF090A0D))
+    else listOf(Color(0xFFF1F2F4), Color(0xFFF6F7F9))
+    Box(modifier.background(Brush.verticalGradient(base)))
 }
 
 @Composable
@@ -769,7 +704,7 @@ private fun MetricMini(label: String, value: String, unit: String, modifier: Mod
     Column(modifier.clip(shape).background(Brush.verticalGradient(listOf(c.surfaceContainerHigh.copy(alpha = .68f), c.surfaceContainerHigh.copy(alpha = .36f)))).border(.8.dp, c.outline.copy(alpha = 0.55f), shape).padding(vertical = 10.dp, horizontal = 8.dp)) {
         Text(label, color = c.onBackgroundVariant, fontSize = 10.sp)
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 3.dp)) {
-            Text(value, color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = PaceMono)
             Spacer(Modifier.width(2.dp))
             Text(unit, color = c.onBackgroundVariant, fontSize = 9.sp, modifier = Modifier.padding(bottom = 2.dp))
         }
@@ -2210,19 +2145,23 @@ private fun GarminLoginDialog(onDismiss: () -> Unit, onTicket: (String) -> Unit)
     val colors = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     var backProgress by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(enabled = true) { progress ->
-        try {
-            progress.collect { event -> backProgress = event.progress.coerceIn(0f, 1f) }
-            animate(backProgress, 1f, animationSpec = tween(110)) { value, _ -> backProgress = value }
-            onDismiss()
-        } catch (_: kotlinx.coroutines.CancellationException) {
+    rememberSystemPredictiveBack(
+        enabled = true,
+        onProgress = { p -> backProgress = p.coerceIn(0f, 1f) },
+        onCancel = {
             scope.launch {
                 animate(backProgress, 0f, animationSpec = spring(dampingRatio = .86f, stiffness = 420f)) { value, _ ->
                     backProgress = value
                 }
             }
+        },
+        onInvoked = {
+            scope.launch {
+                animate(backProgress, 1f, animationSpec = tween(110)) { value, _ -> backProgress = value }
+                onDismiss()
+            }
         }
-    }
+    )
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer {

@@ -79,12 +79,9 @@ fun V4AppBar(
     val c = MiuixTheme.colorScheme
     @Composable fun HeaderAction(onClick: () -> Unit, description: String? = null, content: @Composable () -> Unit) {
         Box(
-            Modifier.size(42.dp).elasticPress(depth = .09f)
-                .shadow(3.dp, CircleShape, clip = false,
-                    ambientColor = Color.Black.copy(alpha = .05f), spotColor = Color.Black.copy(alpha = .06f))
+            Modifier.size(40.dp).elasticPress(depth = .09f)
                 .clip(CircleShape)
-                .background(c.surfaceContainerHigh.copy(alpha = .58f))
-                .border(.75.dp, c.outline.copy(alpha = .58f), CircleShape)
+                .border(1.dp, c.outline.copy(alpha = .95f), CircleShape)
                 .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
                 .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
@@ -92,18 +89,18 @@ fun V4AppBar(
     }
     Row(
         Modifier.fillMaxWidth().height(54.dp)
-            .padding(start = if (onBack == null) 18.dp else 8.dp, end = if (onSettings == null) 18.dp else 8.dp),
+            .padding(start = if (onBack == null) 20.dp else 10.dp, end = if (onSettings == null) 20.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
             HeaderAction(onBack, "返回") {
-                Icon(BackIcon, contentDescription = null, tint = c.onBackground, modifier = Modifier.size(22.dp))
+                Icon(BackIcon, contentDescription = null, tint = c.onBackground, modifier = Modifier.size(20.dp))
             }
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(8.dp))
         }
         if (brand) {
-            PaceBrandMark(Modifier.size(36.dp), 12.dp)
-            Spacer(Modifier.width(10.dp))
+            PaceBrandMark(Modifier.size(38.dp), 12.dp)
+            Spacer(Modifier.width(11.dp))
         } else if (icon != null && onBack == null) {
             PaceIconBadge(icon, size = 34.dp)
             Spacer(Modifier.width(10.dp))
@@ -112,9 +109,9 @@ fun V4AppBar(
             Text(
                 title,
                 color = c.onBackground,
-                fontSize = if (onBack == null) 24.sp else 20.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-.3).sp,
+                fontSize = if (onBack == null) 23.sp else 19.sp,
+                fontWeight = if (onBack == null) FontWeight.Bold else FontWeight.SemiBold,
+                letterSpacing = (-.4).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -127,17 +124,17 @@ fun V4AppBar(
             val now = java.time.LocalDate.now()
             Box(
                 Modifier.clip(RoundedCornerShape(50))
-                    .background(c.surfaceContainerHigh.copy(alpha = .52f))
-                    .border(.7.dp, c.outline.copy(alpha = .52f), RoundedCornerShape(50))
+                    .background(c.surfaceContainerHigh.copy(alpha = .72f))
                     .padding(horizontal = 11.dp, vertical = 6.dp)
             ) {
                 Text("${now.monthValue}月${now.dayOfMonth}日  周${"一二三四五六日"[now.dayOfWeek.value - 1]}",
-                    color = c.onBackgroundVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    color = c.onBackgroundVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                    fontFamily = PaceMono, maxLines = 1)
             }
         }
         if (onSettings != null) {
             HeaderAction(onSettings, "设置") {
-                V4Icon(V4IconKind.Settings, c.onBackground, Modifier.size(21.dp))
+                V4Icon(V4IconKind.Settings, c.onBackground, Modifier.size(20.dp))
             }
         }
     }
@@ -157,17 +154,17 @@ fun V4Card(
 fun V4SectionLabel(text: String, right: String? = null, onRight: (() -> Unit)? = null, icon: V4IconKind? = null) {
     val c = MiuixTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 20.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
             V4Icon(icon, c.primary, Modifier.size(16.dp))
         } else {
-            Box(Modifier.width(3.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(c.primary))
+            PaceGlyphDots(Modifier.size(11.dp), tint = c.primary)
         }
         Spacer(Modifier.width(8.dp))
-        Text(text, color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-            letterSpacing = .15.sp, modifier = Modifier.weight(1f))
+        Text(text, color = c.onBackground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 1.1.sp, modifier = Modifier.weight(1f))
         if (!right.isNullOrEmpty()) {
             Text(
                 right, color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
@@ -175,7 +172,7 @@ fun V4SectionLabel(text: String, right: String? = null, onRight: (() -> Unit)? =
                     if (onRight != null) Modifier.elasticPress().clip(RoundedCornerShape(50))
                         .clickable(role = Role.Button, onClick = onRight)
                     else Modifier
-                ).padding(horizontal = 8.dp, vertical = 6.dp)
+                ).padding(horizontal = 6.dp, vertical = 6.dp)
             )
         }
     }
@@ -183,12 +180,13 @@ fun V4SectionLabel(text: String, right: String? = null, onRight: (() -> Unit)? =
 
 @Composable
 fun V4StatusPill(status: String, label: String? = null) {
-    val dark = MiuixTheme.colorScheme.onBackground.luminance() > 0.5f
-    val (bg, fg) = when (status) {
-        "green" -> (if (dark) Color(0x2E4CD964) else Color(0xFFE0F5E7)) to (if (dark) Color(0xFF86E494) else Color(0xFF11713B))
-        "amber" -> (if (dark) Color(0x33FFB300) else Color(0xFFFFF0D6)) to (if (dark) Color(0xFFFFCC66) else Color(0xFF9A5B00))
-        "red" -> (if (dark) Color(0x33FF453A) else Color(0xFFFFE2DF)) to (if (dark) Color(0xFFFF968D) else Color(0xFFC52320))
-        else -> (if (dark) Color(0x332E5FDC) else Color(0xFFE6ECFA)) to (if (dark) Color(0xFFB5CCFF) else Color(0xFF2E5FDC))
+    val c = MiuixTheme.colorScheme
+    val dark = c.onBackground.luminance() > 0.5f
+    val fg = when (status) {
+        "green" -> if (dark) Color(0xFF58D68D) else Color(0xFF12915E)
+        "amber" -> if (dark) Color(0xFFFFB74D) else Color(0xFFC77A00)
+        "red" -> if (dark) Color(0xFFFF7A6E) else Color(0xFFD4382F)
+        else -> c.primary
     }
     val text = label ?: when (status) {
         "green" -> "绿灯 · 正常训练"
@@ -197,14 +195,14 @@ fun V4StatusPill(status: String, label: String? = null) {
         else -> "未评估"
     }
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(bg)
-            .border(.8.dp, fg.copy(alpha = .20f), RoundedCornerShape(50))
+        Modifier.clip(RoundedCornerShape(50))
+            .border(1.dp, c.outline.copy(alpha = .95f), RoundedCornerShape(50))
             .padding(start = 9.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(fg))
         Spacer(Modifier.width(6.dp))
-        Text(text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = c.onBackground, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -213,11 +211,12 @@ fun V4TinyPill(text: String, color: Color? = null) {
     val c = MiuixTheme.colorScheme
     val fg = color ?: c.onBackgroundVariant
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(fg.copy(alpha = 0.11f))
-            .border(.65.dp, fg.copy(alpha = .16f), RoundedCornerShape(50))
+        Modifier.clip(RoundedCornerShape(50))
+            .border(1.dp, c.outline.copy(alpha = .95f), RoundedCornerShape(50))
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
-        Text(text, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+            fontFamily = PaceMono, maxLines = 1)
     }
 }
 
@@ -233,9 +232,9 @@ fun V4Button(
 ) {
     val c = MiuixTheme.colorScheme
     val fg = when {
-        !enabled -> c.onBackgroundVariant.copy(alpha = .77f)
-        primary -> if (dark) Color(0xFF082953) else Color.White
-        else -> c.primary
+        !enabled -> c.onBackgroundVariant.copy(alpha = .60f)
+        primary -> if (dark) Color(0xFF0B0C0F) else Color.White
+        else -> c.onBackground
     }
     Box(
         modifier.defaultMinSize(minHeight = if (compact) 36.dp else 46.dp)
@@ -259,13 +258,11 @@ fun V4Tile(
     val c = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
     val tint = remember(dark) {
-        Brush.linearGradient(if (dark) listOf(Color(0xFF1A2029), Color(0xFF151A21))
-            else listOf(Color(0xFFF2F4F8), Color(0xFFEDF0F5)))
+        Brush.linearGradient(if (dark) listOf(Color(0xFF16191F), Color(0xFF13161B))
+            else listOf(Color(0xFFF4F5F7), Color(0xFFEFF1F4)))
     }
     Column(
-        modifier.clip(shape).background(tint)
-            .border(.7.dp, c.outline.copy(alpha = .55f), shape)
-            .padding(padding),
+        modifier.clip(shape).background(tint).padding(padding),
         content = content
     )
 }
@@ -573,7 +570,8 @@ fun V4ScoreRing(score: Int?, status: String, size: Dp = 84.dp) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (fraction == null) "—" else score.toString(), color = c.onBackground,
-                fontSize = if (size >= 96.dp) 28.sp else 23.sp, fontWeight = FontWeight.Bold)
+                fontSize = if (size >= 96.dp) 28.sp else 23.sp, fontWeight = FontWeight.Bold,
+                fontFamily = PaceMono)
             Text("恢复分", color = c.onBackgroundVariant, fontSize = 10.sp)
         }
     }

@@ -372,7 +372,8 @@ fun V4OnboardingScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("PACE ELITE", color = c.onBackgroundVariant, fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold, letterSpacing = 1.8.sp)
+                                fontWeight = FontWeight.SemiBold, letterSpacing = 1.8.sp,
+                                fontFamily = PaceMono)
                             Text("完善个人资料", color = c.onBackground, fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp,
                                 modifier = Modifier.padding(top = 1.dp))
