@@ -34,7 +34,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -324,7 +328,7 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
             if (key == null) {
                 goPage("health")
             } else {
-                // Metric detail is a real stack page so Android predictive back can reveal the overview.
+                // Metric detail is a real stack page so back returns cleanly to the overview.
                 var next = stack
                 if (next.page != "health" && next.page != "healthMetric") next = next.open("health")
                 if (next.page == "health") next = next.open("healthMetric")
@@ -333,23 +337,25 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         }
         fun back() { goPage(null) }
         val route = stack.current
-        val navigation = rememberPageTransition(route, stack.parent, ::back)
-        // Hold page data until its exit animation finishes, including a cancelled back gesture.
-        LaunchedEffect(navigation.transition.currentState, navigation.transition.targetState, route) {
-            if (navigation.transition.currentState == route && navigation.transition.targetState == route) {
-                if (!stack.containsPage("detail")) detailVisit = null
-                if (!stack.containsPage("healthMetric")) healthDetailKey = null
-            }
+        // Standard back only: no predictive gesture seeking. The page transition plays on commit.
+        PaceBackHandler(enabled = stack.parent != null) { back() }
+        // Keep outgoing detail / metric data composed until its exit transition has finished.
+        LaunchedEffect(route) {
+            delay(420)
+            if (!stack.containsPage("detail")) detailVisit = null
+            if (!stack.containsPage("healthMetric")) healthDetailKey = null
         }
         // Nothing OS: no blur, no glass sampling — backdrops are no longer captured.
         CompositionLocalProvider(LocalRealGlass provides false) {
-            Box(Modifier.fillMaxSize().then(navigation.swipeModifier)) {
+            Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(colors.background)) {
                     PaceBackground(Modifier.fillMaxSize(), dark, tab)
-                    navigation.transition.AnimatedContent(
+                    AnimatedContent(
+                        targetState = route,
                         modifier = Modifier.fillMaxSize().clipToBounds(),
                         transitionSpec = { paceTransform(header = false) },
-                        contentKey = { it.key }
+                        contentKey = { it.key },
+                        label = "Pace content"
                     ) { scene ->
                         val target = scene.key
                         PaceScene(scene, tab, dark, savedRoutes, active = scene == route) {
@@ -505,18 +511,24 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                 }
                 Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
                     .flatHeader(contentBackdrop, dark).statusBarsPadding().height(PaceN.HeaderHeight)) {
-                    navigation.transition.AnimatedContent(
-                        transitionSpec = { paceTransform(header = true) }, contentKey = { it.key }
+                    AnimatedContent(
+                        targetState = route,
+                        modifier = Modifier.fillMaxSize().clipToBounds(),
+                        transitionSpec = { paceTransform(header = true) },
+                        contentKey = { it.key },
+                        label = "Pace header"
                     ) { scene ->
                         PaceHeader(scene, dark, onBack = { if (stack.current == scene) back() },
                             onSettings = { if (stack.current == scene) goPage("settings") })
                     }
                 }
-                navigation.transition.AnimatedVisibility(
-                    visible = { it.root },
+                AnimatedVisibility(
+                    visible = page == null,
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                    enter = fadeIn(tween(200)),
-                    exit = fadeOut(tween(160))
+                    enter = fadeIn(tween(220, delayMillis = 60, easing = PaceEase)) +
+                        slideInVertically(tween(280, easing = PaceEase)) { it / 3 },
+                    exit = fadeOut(tween(160, easing = PaceEase)) +
+                        slideOutVertically(tween(200, easing = PaceEase)) { it / 4 }
                 ) {
                     PaceTabBar(
                         selectedIndex = tab,
@@ -529,8 +541,8 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                     targetState = uiMsg, modifier = Modifier.align(Alignment.BottomCenter)
                         .navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 86.dp),
                     transitionSpec = {
-                        (slideInVertically(spring(.7f, 520f)) { it / 2 } + fadeIn(tween(150))) togetherWith
-                            (slideOutVertically(tween(150)) { it / 3 } + fadeOut(tween(140)))
+                        (slideInVertically(tween(240, easing = PaceEase)) { it / 3 } + fadeIn(tween(180, easing = PaceEase))) togetherWith
+                            (slideOutVertically(tween(180, easing = PaceEase)) { it / 4 } + fadeOut(tween(150, easing = PaceEase)))
                     }, label = "Pace message"
                 ) { message ->
                     if (message != null) GlassPill(contentBackdrop, dark) {
@@ -539,7 +551,15 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                     }
                 }
             }
-            if (garminLogin) {
+            AnimatedVisibility(
+                visible = garminLogin,
+                modifier = Modifier.fillMaxSize(),
+                enter = fadeIn(tween(200, easing = PaceEase)) +
+                    slideInHorizontally(tween(280, easing = PaceEase)) { (it * .10f).toInt() },
+                exit = fadeOut(tween(170, easing = PaceEase)) +
+                    slideOutHorizontally(tween(220, easing = PaceEase)) { (it * .10f).toInt() },
+                label = "Garmin login"
+            ) {
                 GarminLoginDialog(
                     onDismiss = { garminLogin = false },
                     onTicket = { ticket ->
@@ -672,7 +692,7 @@ fun GlassBox(
 @Composable
 fun GlassPill(backdrop: LayerBackdrop?, dark: Boolean, content: @Composable () -> Unit) {
     // Toast: solid ink pill (inverted in dark mode) — the only fully inked surface in the app.
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(PaceN.ControlRadius)
     Box(Modifier.clip(shape).background(PaceN.ink(dark)).padding(horizontal = 4.dp, vertical = 2.dp)) { content() }
 }
 
@@ -1375,38 +1395,51 @@ private fun Modifier.dialogPanelShape(dark: Boolean): Modifier {
 @Composable
 private fun DialogShell(dark: Boolean, onDismiss: () -> Unit, title: String, content: @Composable ColumnScope.() -> Unit) {
     val c = MiuixTheme.colorScheme
-    val dismiss = rememberPredictiveDismiss(onDismiss)
-    val backProgress by dismiss.progress
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val progress = backProgress
-        Box(
-            Modifier.fillMaxSize().then(dismiss.swipeModifier)
-                .background(Color.Black.copy(alpha = 0.62f * (1f - progress * .30f)))
-                .clickable { onDismiss() },
-            contentAlignment = Alignment.Center
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { open = true }
+    fun requestClose() {
+        if (closing) return
+        closing = true
+        open = false
+        scope.launch {
+            delay(170)
+            onDismiss()
+        }
+    }
+    Dialog(onDismissRequest = { requestClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        AnimatedVisibility(
+            visible = open,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(180, easing = PaceEase)) +
+                scaleIn(tween(240, easing = PaceEase), initialScale = 0.96f),
+            exit = fadeOut(tween(150, easing = PaceEase)) +
+                scaleOut(tween(170, easing = PaceEase), targetScale = 0.97f)
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(max = 720.dp)
-                    .graphicsLayer {
-                        val p = progress.coerceIn(0f, 1f)
-                        scaleX = 1f - p * .045f
-                        scaleY = 1f - p * .045f
-                        alpha = 1f - p * .25f
-                    }
-                    .dialogPanelShape(dark).clickable {}.verticalScroll(rememberScrollState()).padding(18.dp)
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .clickable { requestClose() },
+                contentAlignment = Alignment.Center
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, color = PaceN.display(dark), style = PaceT.Subheading, modifier = Modifier.weight(1f))
-                    Box(
-                        Modifier.clip(RoundedCornerShape(PaceN.ControlRadius))
-                            .border(1.dp, PaceN.borderVisible(dark), RoundedCornerShape(PaceN.ControlRadius))
-                            .clickable { onDismiss() }.padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text("关闭", color = c.onBackground, style = PaceT.Label)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(max = 720.dp)
+                        .dialogPanelShape(dark).clickable {}.verticalScroll(rememberScrollState()).padding(18.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, color = PaceN.display(dark), style = PaceT.Subheading, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(PaceN.ControlRadius))
+                                .border(1.dp, PaceN.borderVisible(dark), RoundedCornerShape(PaceN.ControlRadius))
+                                .clickable { requestClose() }.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text("关闭", color = c.onBackground, style = PaceT.Label)
+                        }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    content()
                 }
-                Spacer(Modifier.height(12.dp))
-                content()
             }
         }
     }
@@ -2164,20 +2197,10 @@ private fun AiDialog(store: PaceStore, dark: Boolean, backdrop: LayerBackdrop?, 
 private fun GarminLoginDialog(onDismiss: () -> Unit, onTicket: (String) -> Unit) {
     var loginError by remember { mutableStateOf<String?>(null) }
     val colors = MiuixTheme.colorScheme
+    val isDark = colors.onBackground.luminance() > .5f
     val scope = rememberCoroutineScope()
-    val dismiss = rememberPredictiveDismiss(onDismiss)
-    val backProgress by dismiss.progress
-    Box(
-        Modifier.fillMaxSize().then(dismiss.swipeModifier)
-            .graphicsLayer {
-                val p = backProgress.coerceIn(0f, 1f)
-                scaleX = 1f - p * .03f
-                scaleY = 1f - p * .03f
-                translationX = p * size.width * .18f
-                alpha = 1f - p * .12f
-            }
-            .background(colors.background)
-    ) {
+    PaceBackHandler { onDismiss() }
+    Box(Modifier.fillMaxSize().background(colors.background)) {
         // Block touches that land on blank areas so the page underneath cannot react.
         Box(Modifier.matchParentSize().pointerInput(Unit) {
             awaitPointerEventScope {
@@ -2186,9 +2209,14 @@ private fun GarminLoginDialog(onDismiss: () -> Unit, onTicket: (String) -> Unit)
         })
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("连接佳明中国区账号", color = colors.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("关闭", color = colors.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.elasticPress().clip(CircleShape).clickable { onDismiss() }.padding(horizontal = 10.dp, vertical = 8.dp))
+                Text("连接佳明中国区账号", color = PaceN.display(isDark), style = PaceT.Subheading, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.elasticPress().clip(RoundedCornerShape(PaceN.ControlRadius))
+                        .border(1.dp, PaceN.borderVisible(isDark), RoundedCornerShape(PaceN.ControlRadius))
+                        .clickable { onDismiss() }.padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("关闭", color = colors.onBackground, style = PaceT.Label)
+                }
             }
             if (loginError != null) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

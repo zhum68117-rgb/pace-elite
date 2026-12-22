@@ -112,7 +112,12 @@ internal fun FoldSection(
                 .heightIn(min = 44.dp).padding(vertical = 6.dp, horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
-                    V4Icon(icon, c.onBackground, Modifier.size(16.dp))
+                    val dot = paceDotFor(icon)
+                    if (dot != null) {
+                        PaceDotIcon(dot, c.onBackground, Modifier.size(24.dp))
+                    } else {
+                        V4Icon(icon, c.onBackground, Modifier.size(16.dp))
+                    }
                     Spacer(Modifier.width(8.dp))
                 }
                 Column(Modifier.weight(1f)) {

@@ -1,6 +1,7 @@
 package com.pace.elite
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -160,11 +161,12 @@ internal fun PaceProgressBar(fraction: Float, modifier: Modifier = Modifier, seg
     val c = MiuixTheme.colorScheme
     val dark = c.onBackground.luminance() > .5f
     val safe = fraction.coerceIn(0f, 1f)
+    val animated by animateFloatAsState(safe, tween(520, easing = PaceEase), label = "Progress segments")
     val fill = color ?: PaceN.display(dark)
     Canvas(modifier.fillMaxWidth().height(8.dp)) {
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (segments - 1)) / segments
-        val lit = (safe * segments).toInt()
+        val lit = (animated * segments).toInt()
         for (i in 0 until segments) {
             val x = i * (w + gap)
             drawRect(if (i < lit) fill else PaceN.border(dark), Offset(x, 0f), androidx.compose.ui.geometry.Size(w, size.height))

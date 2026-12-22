@@ -319,18 +319,48 @@ fun V4HomeScreen(
                 PaceFeaturePanel(backdrop, dark) {
                     val status = evToday?.status ?: "none"
                     val hasData = PlanEngine.hasPrimaryMetrics(PlanEngine.recordForDate(store.data, todayIso))
+                    val score = evToday?.score?.takeIf { hasData }
+                    val matrixGlyph = when (status) {
+                        "red" -> PaceMatrixGlyph.Live
+                        "amber" -> PaceMatrixGlyph.Sound
+                        "green" -> PaceMatrixGlyph.Smiley
+                        else -> PaceMatrixGlyph.Heart
+                    }
+                    val matrixTint = when (status) {
+                        "amber" -> PaceN.Warning
+                        "green" -> PaceN.Success
+                        "red" -> null
+                        else -> c.onBackgroundVariant
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        V4ScoreRing(evToday?.score?.takeIf { hasData }, status, 104.dp)
-                        Spacer(Modifier.width(16.dp))
+                        PaceGlyphMatrix(
+                            matrixGlyph, Modifier.size(100.dp),
+                            signal = status == "red", tint = matrixTint, wakeKey = status,
+                            contentDescription = "恢复状态"
+                        )
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            V4StatusPill(status, if (status == "green") "绿灯 · 恢复正常" else null)
-                            Spacer(Modifier.height(7.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                V4StatusPill(status, if (status == "green") "绿灯 · 恢复正常" else null)
+                                if (score != null) {
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        score.toString(),
+                                        color = if (status == "red") PaceN.accentText(dark) else PaceN.display(dark),
+                                        style = PaceT.DisplaySmall, maxLines = 1
+                                    )
+                                    Spacer(Modifier.width(2.dp))
+                                    Text("分", color = c.onBackgroundVariant, style = PaceT.Micro)
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(when (status) {
                                 "red" -> if (today.isRestDay) "今天好好休息" else "优先恢复"
                                 "amber" -> "调整今天的节奏"
                                 "green" -> if (today.isNotice) "恢复指标正常" else if (today.isRestDay) "今天是休息日" else "恢复正常"
                                 else -> "今天感觉如何？"
-                            }, color = c.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }, color = if (status == "red") PaceN.accentText(dark) else c.onBackground,
+                                style = PaceT.Subheading.copy(fontSize = 20.sp), fontWeight = FontWeight.Medium)
                             Spacer(Modifier.height(4.dp))
                             Text(when {
                                 evToday == null -> "同步佳明或记录 HRV、静息心率。"
@@ -350,8 +380,8 @@ fun V4HomeScreen(
                     if (profile.injury.isNotBlank()) {
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            V4Icon(V4IconKind.Heart, c.onBackgroundVariant, Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
+                            PaceDotIcon(PaceDotGlyph.Heart, c.onBackgroundVariant, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(if (hasPaceInjury(profile)) profile.injury else "无伤病", color = c.onBackgroundVariant, fontSize = 12.sp, modifier = Modifier.weight(1f))
                             Text("查看健康", color = c.primary, fontSize = 12.sp, modifier = Modifier.elasticPress()
                                 .clip(CircleShape).clickable { onOpenHealth("") }.padding(horizontal = 8.dp, vertical = 4.dp))
@@ -455,7 +485,7 @@ private fun V4TodayTrainingCard(
     val workout = today.items.firstOrNull()
     V4Card(dark, padding = 15.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (today.isNotice) V4Icon(V4IconKind.Calendar, c.primary, Modifier.size(30.dp))
+            if (today.isNotice) PaceDotIcon(PaceDotGlyph.Calendar, c.onBackground, Modifier.size(32.dp))
             else PaceSportBadge(workout?.type, dark)
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
@@ -476,7 +506,10 @@ private fun V4TodayTrainingCard(
                 resting -> "查看安排"
                 else -> "进入训练"
             },
-                compact = true, primary = !done, dark = dark, onClick = onOpenTraining)
+                compact = true, primary = !done, dark = dark,
+                signal = !done && !resting && !today.isNotice && today.dynStatus != "red",
+                dot = if (!done && !resting && !today.isNotice) PaceDotGlyph.Play else null,
+                onClick = onOpenTraining)
         }
         if (today.items.any { it.type == "running" }) {
             dayTrainingTarget(today, store.profile())?.let {
@@ -494,7 +527,7 @@ private fun V4TodayTrainingCard(
             Row(Modifier.fillMaxWidth().elasticPress(!pushing, .02f)
                 .clickable(enabled = !pushing, onClick = if (connected) onPushWorkout else onConnect)
                 .padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                V4Icon(V4IconKind.Sync, c.primary, Modifier.size(16.dp))
+                PaceDotIcon(PaceDotGlyph.Download, c.onBackground, Modifier.size(20.dp))
                 Spacer(Modifier.width(7.dp))
                 Text(when { pushing -> "正在推送到佳明…"; connected && today.adjustedManual -> "同步调整后的课到佳明手表"; connected -> "同步今日课表到佳明手表"
                     else -> "连接佳明后可同步到手表" }, color = if (connected) c.primary else c.onBackgroundVariant,
@@ -610,7 +643,7 @@ fun V4MeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("最近读数", color = c.onBackground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(v4HealthSummary(records, HEALTH_DEFS), color = c.onBackgroundVariant, fontSize = 11.sp)
+                        if (records.isNotEmpty()) Text(v4HealthSummary(records, HEALTH_DEFS), color = c.onBackgroundVariant, style = PaceT.Caption)
                     }
                     V4TopChevron()
                 }
@@ -626,7 +659,12 @@ fun V4MeScreen(
                         ) {
                             V4HealthRing(def.key, value, range, healthColor(def.key, dark), 34.dp)
                             Spacer(Modifier.height(2.dp))
-                            Text(if (value == null) "—" else v4HealthValue(value, def), color = c.onBackground, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            val healthStatus = v4HealthStatus(value, range)
+                            Text(
+                                if (value == null) "—" else v4HealthValue(value, def),
+                                color = if (healthStatus == "warn") PaceN.accentText(dark) else c.onBackground,
+                                fontFamily = SpaceMono, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                            )
                             Text(def.short, color = c.onBackgroundVariant, fontSize = 9.sp, maxLines = 1)
                         }
                     }
@@ -637,10 +675,10 @@ fun V4MeScreen(
             FoldSection("训练记录", right = "全部 ${acts.size}", onRight = onOpenHistory, icon = V4IconKind.History) {
                 V4Card(dark, padding = 0.dp) {
                     if (acts.isEmpty()) {
-                        Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("暂无训练记录", color = c.onBackgroundVariant, fontSize = 13.sp)
-                            Spacer(Modifier.height(4.dp))
-                            Text("连接佳明同步后，这里会按时间展示你的训练。", color = c.onBackgroundVariant.copy(alpha = 0.8f), fontSize = 11.sp)
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PaceGlyphMatrix(PaceMatrixGlyph.Clock, Modifier.size(44.dp), tint = c.onBackgroundVariant, wakeKey = "me-empty-history")
+                            Spacer(Modifier.width(12.dp))
+                            Text("暂无训练记录", color = c.onBackgroundVariant, style = PaceT.MonoBold)
                         }
                     } else {
                         acts.take(3).forEachIndexed { idx, act ->
@@ -838,20 +876,40 @@ fun V4TrainingStatusScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 36.dp)
     ) {
         item {
-            FoldSection("训练状态", icon = V4IconKind.Run, summary = m.label) {
+            FoldSection("当前状态", icon = V4IconKind.Run, summary = m.label) {
                 V4Card(dark, padding = 14.dp) {
+                    val matrixTint = when (m.tone) {
+                        "amber" -> PaceN.Warning
+                        "green" -> PaceN.Success
+                        "red" -> null
+                        else -> c.onBackgroundVariant
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        PaceGlyphMatrix(
+                            if (m.tone == "red") PaceMatrixGlyph.Live else PaceMatrixGlyph.Pulse,
+                            Modifier.size(64.dp),
+                            signal = m.tone == "red",
+                            tint = if (m.tone == "red") null else matrixTint,
+                            wakeKey = "status:${m.tone}:${m.label}"
+                        )
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(m.label, color = c.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text(m.desc, color = c.onBackgroundVariant, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp))
+                            Text(
+                                m.label,
+                                color = if (m.tone == "red") PaceN.accentText(dark) else c.onBackground,
+                                style = PaceT.Subheading.copy(fontSize = 18.sp), fontWeight = FontWeight.Medium
+                            )
+                            if (m.tone != "none") Text(m.desc, color = c.onBackgroundVariant, style = PaceT.Caption, modifier = Modifier.padding(top = 2.dp))
                         }
-                        V4StatusPill(m.tone, when (m.tone) { "green" -> "高效"; "amber" -> "关注"; "red" -> "恢复"; "blue" -> "稳定"; else -> "无数据" })
+                        if (m.tone != "none") {
+                            V4StatusPill(m.tone, when (m.tone) { "green" -> "高效"; "amber" -> "关注"; "red" -> "恢复"; "blue" -> "稳定"; else -> null })
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 10.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Sync, c.onBackgroundVariant, Modifier.size(11.dp))
+                                PaceDotIcon(PaceDotGlyph.Download, c.onBackgroundVariant, Modifier.size(15.dp))
                                 Spacer(Modifier.width(3.dp))
                                 Text("近期负荷", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
@@ -862,7 +920,7 @@ fun V4TrainingStatusScreen(
                         }
                         V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 10.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.History, c.onBackgroundVariant, Modifier.size(11.dp))
+                                PaceDotIcon(PaceDotGlyph.Clock, c.onBackgroundVariant, Modifier.size(15.dp))
                                 Spacer(Modifier.width(3.dp))
                                 Text("慢性负荷", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
@@ -872,7 +930,7 @@ fun V4TrainingStatusScreen(
                         }
                         V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 10.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Health, c.onBackgroundVariant, Modifier.size(11.dp))
+                                PaceDotIcon(PaceDotGlyph.Heart, c.onBackgroundVariant, Modifier.size(15.dp))
                                 Spacer(Modifier.width(3.dp))
                                 Text("预估摄氧量", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
@@ -901,17 +959,16 @@ fun V4TrainingStatusScreen(
                     val connected = garminState.optBoolean("connected")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(focus?.title ?: "待同步训练重点", color = c.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            val subtitle = when {
-                                focus == null && !connected -> "连接佳明后读取手表的训练重点。"
-                                focus == null -> "佳明尚未返回训练重点，请先将手表同步至 Garmin Connect。"
-                                else -> listOfNotNull(
+                            Text(focus?.title ?: "暂无训练重点", color = c.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            val subtitle = focus?.let {
+                                listOfNotNull(
                                     if (m.focusCached) "上次缓存" else "佳明 · 近 4 周",
-                                    focus.date?.let { "截至 $it" } ?: garminState.optString("trainingFocusSynced")
-                                        .takeIf { it.isNotBlank() }?.let { "同步于 $it" }
+                                    it.date?.let { date -> "截至 $date" } ?: garminState.optString("trainingFocusSynced")
+                                        .takeIf { value -> value.isNotBlank() }?.let { value -> "同步于 $value" }
                                 ).joinToString("  ")
-                            }
-                            Text(subtitle, color = c.onBackgroundVariant, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp))
+                            }.orEmpty()
+                            if (subtitle.isNotBlank()) Text(subtitle, color = c.onBackgroundVariant,
+                                style = PaceT.Caption, modifier = Modifier.padding(top = 3.dp))
                         }
                         Spacer(Modifier.width(6.dp))
                         V4Button(when { syncing -> "同步中…"; connected -> "同步"; else -> "连接佳明" },
@@ -928,7 +985,7 @@ fun V4TrainingStatusScreen(
                 }
             }
         }
-        item { V4FooterNote("训练状态与负荷依据佳明训练指标及本地训练记录综合展示；数据不构成医疗诊断。") }
+        item { V4FooterNote("数据不构成医疗诊断。") }
     }
 }
 
@@ -987,8 +1044,13 @@ fun V4CoachScreen(
                                 status == "amber" -> "降低强度"
                                 else -> "先记录恢复数据"
                             }, color = c.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text(if (today.isNotice && status in setOf("red", "amber")) today.dynReasons.joinToString("；")
-                                else today.dynDetail.ifBlank { baseDesc(ev) }, color = c.onBackgroundVariant, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp))
+                            val coachDesc = when {
+                                status == "none" -> ""
+                                today.isNotice && status in setOf("red", "amber") -> today.dynReasons.joinToString("；")
+                                else -> today.dynDetail.ifBlank { baseDesc(ev) }
+                            }
+                            if (coachDesc.isNotBlank()) Text(coachDesc, color = c.onBackgroundVariant,
+                                style = PaceT.Caption, modifier = Modifier.padding(top = 3.dp))
                         }
                         V4StatusPill(status, if (status == "green") "绿灯 · 恢复正常" else null)
                     }
@@ -1022,7 +1084,7 @@ fun V4CoachScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHigh.copy(alpha = 0.55f)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (today.isNotice) V4Icon(V4IconKind.Calendar, c.primary, Modifier.size(26.dp))
+                        if (today.isNotice) PaceDotIcon(PaceDotGlyph.Calendar, c.onBackground, Modifier.size(28.dp))
                         else PaceSportBadge(today.items.firstOrNull()?.type, dark)
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
@@ -1063,7 +1125,7 @@ fun V4CoachScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(m.label, color = c.onBackground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(m.desc, color = c.onBackgroundVariant, fontSize = 11.sp)
+                            if (m.tone != "none") Text(m.desc, color = c.onBackgroundVariant, style = PaceT.Caption)
                         }
                         V4TopChevron()
                     }
@@ -1071,7 +1133,7 @@ fun V4CoachScreen(
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 9.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Sync, c.onBackgroundVariant, Modifier.size(10.dp))
+                                PaceDotIcon(PaceDotGlyph.Download, c.onBackgroundVariant, Modifier.size(14.dp))
                                 Spacer(Modifier.width(3.dp))
                                 Text("近期负荷", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
@@ -1080,7 +1142,7 @@ fun V4CoachScreen(
                         }
                         V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 9.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Zones, c.onBackgroundVariant, Modifier.size(10.dp))
+                                PaceDotIcon(PaceDotGlyph.Grid, c.onBackgroundVariant, Modifier.size(14.dp))
                                 Spacer(Modifier.width(3.dp))
                                 Text("训练重点", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
@@ -1090,7 +1152,7 @@ fun V4CoachScreen(
                         }
                         V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 9.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Health, c.onBackgroundVariant, Modifier.size(10.dp))
+                                PaceDotIcon(PaceDotGlyph.Heart, c.onBackgroundVariant, Modifier.size(14.dp))
                                 Spacer(Modifier.width(3.dp))
                                 Text("摄氧量", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
@@ -1105,24 +1167,23 @@ fun V4CoachScreen(
             FoldSection("AI 教练", icon = V4IconKind.Ai, summary = aiSummary) {
                 V4Card(dark, padding = 14.dp) {
                     Row(verticalAlignment = Alignment.Top) {
-                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(c.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                            V4Icon(V4IconKind.Ai, c.primary, Modifier.size(16.dp))
+                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(PaceN.BlockRadius)).border(1.dp, PaceN.borderVisible(dark), RoundedCornerShape(PaceN.BlockRadius)), contentAlignment = Alignment.Center) {
+                            PaceDotIcon(PaceDotGlyph.Star, c.onBackground, Modifier.size(20.dp))
                         }
-                        Spacer(Modifier.width(9.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            if (aiSummary.isNotEmpty()) {
-                                Text(aiSummary, color = c.onBackground, fontSize = 12.sp, lineHeight = 18.sp)
-                            } else {
-                                Text(
+                            Text(
+                                aiSummary.ifEmpty {
                                     if (aiKey.isEmpty()) "配置 DeepSeek API Key 后生成训练建议。"
-                                    else "点击下方按钮生成今日 AI 教练建议，结合恢复、训练状态与近期训练记录给出调整方案。",
-                                    color = c.onBackgroundVariant, fontSize = 12.sp, lineHeight = 18.sp
-                                )
-                            }
+                                    else "生成今日训练建议。"
+                                },
+                                color = if (aiSummary.isEmpty()) c.onBackgroundVariant else c.onBackground,
+                                fontSize = 12.sp, lineHeight = 18.sp
+                            )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    V4Button("打开 AI 教练中心", Modifier.fillMaxWidth(), primary = true, dark = dark) { onOpenAi() }
+                    V4Button("打开 AI 教练中心", Modifier.fillMaxWidth(), primary = true, dark = dark, dot = PaceDotGlyph.Star) { onOpenAi() }
                     Spacer(Modifier.height(6.dp))
                 }
             }
@@ -1214,7 +1275,6 @@ fun V4SettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text(profile.name, color = c.onBackground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text("${profile.goal} · ${profile.goalDate} · 阈值心率 ${profile.lthr} bpm", color = c.onBackgroundVariant, fontSize = 11.sp)
-                        Text("训练模式：${when { TrainingSafety.inRehab(profile) -> "伤病期低冲击"; profile.mode == "elliptical" -> "低冲击训练"; profile.mode == "runwalk" -> "走跑交替"; profile.mode == "running" -> "跑步训练"; else -> profile.mode }}", color = c.onBackgroundVariant, fontSize = 11.sp)
                     }
                     V4Button("编辑", compact = true, primary = false, dark = dark, onClick = onOpenProfile)
                 }
@@ -1231,7 +1291,6 @@ fun V4SettingsScreen(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("训练状态", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("近期负荷 · 训练重点 · 预估摄氧量", color = c.onBackgroundVariant, fontSize = 11.sp)
                     }
                     V4TopChevron()
                 }
@@ -1295,7 +1354,6 @@ fun V4SettingsScreen(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("数据备份与重置", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("JSON 导出 / 导入 / 重置", color = c.onBackgroundVariant, fontSize = 11.sp)
                     }
                     V4TopChevron()
                 }
@@ -1332,7 +1390,8 @@ fun V4SettingsScreen(
                         Text("v${version ?: "—"}", color = PaceN.display(dark), style = PaceT.MonoBold.copy(fontSize = 20.sp))
                     }
                     V4Button(if (checking) "检查中…" else "检查更新", compact = true, primary = false,
-                        dark = dark, enabled = !checking) { check() }
+                        dark = dark, enabled = !checking,
+                        dot = if (checking) PaceDotGlyph.Bolt else PaceDotGlyph.Download) { check() }
                 }
                 val info = update
                 if (info != null && info.updateAvailable) {
@@ -1340,10 +1399,13 @@ fun V4SettingsScreen(
                     V4Divider()
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(PaceN.Accent))
-                        Spacer(Modifier.width(8.dp))
+                        PaceGlyphMatrix(
+                            PaceMatrixGlyph.Live, Modifier.size(34.dp),
+                            signal = true, wakeKey = info.latest.version
+                        )
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("NEW ${info.latest.version}", color = c.onBackground, style = PaceT.MonoBold)
+                            Text("NEW ${info.latest.version}", color = PaceN.accentText(dark), style = PaceT.MonoBold)
                             if (info.latest.name.isNotBlank()) {
                                 Text(info.latest.name, color = c.onBackgroundVariant, style = PaceT.Caption,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1351,20 +1413,21 @@ fun V4SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    V4Button("前往 GitHub 更新", Modifier.fillMaxWidth(), primary = true, dark = dark) {
+                    V4Button("前往 GitHub 更新", Modifier.fillMaxWidth(), primary = true, dark = dark,
+                        dot = PaceDotGlyph.Download) {
                         if (!PaceUpdater.open(context, info)) onMessage("无法打开浏览器")
                     }
                 } else if (info != null) {
                     Spacer(Modifier.height(10.dp))
-                    Text("已是最新版本", color = c.onBackgroundVariant, style = PaceT.Caption)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PaceDotIcon(PaceDotGlyph.Check, c.onBackgroundVariant, Modifier.size(17.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("已是最新版本", color = c.onBackgroundVariant, style = PaceT.Caption)
+                    }
                 } else if (updateError != null) {
                     Spacer(Modifier.height(10.dp))
                     Text(updateError.orEmpty(), color = PaceN.accentText(dark), style = PaceT.Caption)
                 }
-                Spacer(Modifier.height(12.dp))
-                V4Divider()
-                Spacer(Modifier.height(10.dp))
-                Text("本地存储 · 无账号 · 无遥测", color = c.onBackgroundVariant, style = PaceT.Micro)
             }
         }
     }
@@ -1584,12 +1647,16 @@ fun V4HealthScreen(
                                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                         V4HealthRing(def.key, value, range, healthColor(def.key, dark), 38.dp)
                                         Spacer(Modifier.height(4.dp))
-                                        Text(if (value == null) "—" else v4HealthValue(value, def), color = c.onBackground, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text(
+                                            if (value == null) "—" else v4HealthValue(value, def),
+                                            color = if (status == "warn") PaceN.accentText(dark) else c.onBackground,
+                                            fontFamily = SpaceMono, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                                        )
                                         Text(def.short, color = c.onBackgroundVariant, fontSize = 9.sp)
                                         Spacer(Modifier.height(3.dp))
                                         V4TinyPill(
                                             when (status) { "ok" -> "正常"; "warn" -> "关注"; else -> "缺失" },
-                                            when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.Warning; else -> c.onBackgroundVariant }
+                                            when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.accentText(dark); else -> c.onBackgroundVariant }
                                         )
                                     }
                                 }
@@ -1612,14 +1679,18 @@ fun V4HealthScreen(
                                             Spacer(Modifier.width(6.dp))
                                             V4TinyPill(
                                                 when (status) { "ok" -> "在范围内"; "warn" -> "需关注"; else -> "暂无数据" },
-                                                when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.Warning; else -> c.onBackgroundVariant }
+                                                when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.accentText(dark); else -> c.onBackgroundVariant }
                                             )
                                         }
                                         Spacer(Modifier.height(3.dp))
                                         Text("${if (rangeDays == 1) "今日数值" else "近 ${rangeDays} 天均值"} · 参考 ${v4NumText(range.first.toDouble())}–${v4NumText(range.second.toDouble())} ${def.unit}", color = c.onBackgroundVariant, fontSize = 11.sp)
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
-                                        Text(if (value == null) "—" else v4NumText(value, def.digits), color = c.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            if (value == null) "—" else v4NumText(value, def.digits),
+                                            color = if (status == "warn") PaceN.accentText(dark) else c.onBackground,
+                                            fontFamily = SpaceMono, fontSize = 18.sp, fontWeight = FontWeight.Bold
+                                        )
                                         if (def.unit.isNotEmpty()) Text(def.unit, color = c.onBackgroundVariant, fontSize = 10.sp)
                                     }
                                     Spacer(Modifier.width(6.dp))
@@ -1629,7 +1700,7 @@ fun V4HealthScreen(
                         }
                     }
                     item {
-                        V4FooterNote("参考范围来自佳明动态数据；不构成医疗诊断。")
+                        V4FooterNote("不构成医疗诊断。")
                     }
                 }
             } else {
@@ -1665,9 +1736,17 @@ fun V4HealthScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text("${def.label} · ${if (rangeDays == 1) "今日数值" else "近 ${rangeDays} 天均值"}", color = c.onBackgroundVariant, fontSize = 12.sp)
                                     Row(verticalAlignment = Alignment.Bottom) {
-                                        Text(if (avg == null) "—" else v4NumText(avg, def.digits), color = c.onBackground, fontSize = 38.sp, fontWeight = FontWeight.Bold, lineHeight = 42.sp)
+                                        if (avg == null) {
+                                            Text("—", color = c.onBackgroundVariant, style = PaceT.Mono.copy(fontSize = 28.sp))
+                                        } else {
+                                            Text(
+                                                v4NumText(avg, def.digits),
+                                                color = if (status == "warn") PaceN.accentText(dark) else PaceN.display(dark),
+                                                style = PaceT.DisplaySmall.copy(fontSize = 40.sp, lineHeight = 42.sp)
+                                            )
+                                        }
                                         if (avg != null && def.unit.isNotEmpty()) {
-                                            Spacer(Modifier.width(4.dp))
+                                            Spacer(Modifier.width(5.dp))
                                             Text(def.unit, color = c.onBackgroundVariant, fontSize = 13.sp, modifier = Modifier.padding(bottom = 7.dp))
                                         }
                                     }
@@ -1675,7 +1754,7 @@ fun V4HealthScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     V4TinyPill(
                                         when (status) { "ok" -> "在范围内"; "warn" -> "需关注"; else -> "暂无数据" },
-                                        when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.Warning; else -> c.onBackgroundVariant }
+                                        when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.accentText(dark); else -> c.onBackgroundVariant }
                                     )
                                     Spacer(Modifier.height(5.dp))
                                     Text("参考 ${v4NumText(range.first.toDouble())}–${v4NumText(range.second.toDouble())} ${def.unit}", color = c.onBackgroundVariant, fontSize = 10.sp)
@@ -1705,7 +1784,8 @@ fun V4HealthScreen(
                                     }
                                 } else {
                                     V4LineChart(
-                                        values, labels, healthColor(key, dark),
+                                        values, labels,
+                                        if (status == "warn") PaceN.accentText(dark) else healthColor(key, dark),
                                         modifier = Modifier.fillMaxWidth().height(180.dp),
                                         reference = range, unit = def.unit,
                                         yFormat = { v -> v4NumText(v.toDouble(), def.digits) }
@@ -1861,6 +1941,8 @@ fun V4HistoryScreen(
                 Spacer(Modifier.height(20.dp))
                 V4Card(dark, padding = 22.dp) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        PaceGlyphMatrix(PaceMatrixGlyph.Clock, Modifier.size(68.dp), tint = c.onBackgroundVariant, wakeKey = "history-empty")
+                        Spacer(Modifier.height(10.dp))
                         Text("暂无训练记录", color = c.onBackgroundVariant, style = PaceT.MonoBold)
                     }
                 }

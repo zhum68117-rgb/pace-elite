@@ -33,11 +33,17 @@ internal fun GarminPredictionCard(garmin: JSONObject, goal: String, dark: Boolea
         V4Card(dark, padding = 14.dp) {
             val muted = c.onBackgroundVariant
             if (speeds.isEmpty()) {
-                Text(when {
-                    syncing -> "正在读取比赛预测…"
-                    connected -> "佳明暂未返回比赛预测。"
-                    else -> "连接 Garmin Connect 后查看预测用时。"
-                }, color = muted, fontSize = 13.sp, lineHeight = 19.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PaceGlyphMatrix(
+                        PaceMatrixGlyph.Arrow, Modifier.size(54.dp),
+                        tint = muted, wakeKey = "prediction:$connected:$syncing"
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        if (syncing) "正在读取比赛预测…" else "暂无预测用时",
+                        color = muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f)
+                    )
+                }
                 return@V4Card
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {

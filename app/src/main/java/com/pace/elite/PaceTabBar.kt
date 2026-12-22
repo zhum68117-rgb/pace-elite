@@ -34,14 +34,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 
-private data class PaceTabItem(val icon: V4IconKind, val label: String, val description: String)
+private data class PaceTabItem(val glyph: PaceDotGlyph, val label: String, val description: String)
 
 /** Nothing OS bottom navigation: [ HOME ] TRAIN COACH ME — mono caps, dot for the active tab. */
 private val PaceTabs = listOf(
-    PaceTabItem(V4IconKind.Home, "HOME", "主页"),
-    PaceTabItem(V4IconKind.Run, "TRAIN", "训练"),
-    PaceTabItem(V4IconKind.Coach, "COACH", "教练"),
-    PaceTabItem(V4IconKind.Profile, "ME", "我的")
+    PaceTabItem(PaceDotGlyph.Home, "HOME", "主页"),
+    PaceTabItem(PaceDotGlyph.Run, "TRAIN", "训练"),
+    PaceTabItem(PaceDotGlyph.Chat, "COACH", "教练"),
+    PaceTabItem(PaceDotGlyph.User, "ME", "我的")
 )
 
 /**
@@ -67,35 +67,36 @@ internal fun PaceTabBar(
             .navigationBarsPadding()
     ) {
         Row(
-            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PaceTabs.forEachIndexed { i, item ->
                 val selected = i == selectedIndex
                 val fg by animateColorAsState(
-                    if (selected) PaceN.display(dark) else PaceN.disabled(dark), tween(180), label = "Tab ink")
+                    if (selected) PaceN.display(dark) else PaceN.secondary(dark), tween(180), label = "Tab ink")
                 val interaction = remember { MutableInteractionSource() }
                 Column(
                     Modifier.weight(1f).semantics {
                         contentDescription = item.description
                         this.selected = selected
                     }.clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onSelect(i) }
-                        .padding(top = 6.dp),
+                        .padding(top = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    V4Icon(item.icon, fg, Modifier.size(22.dp), strokeWidth = 1.5f)
-                    Spacer(Modifier.height(3.dp))
+                    PaceDotIcon(item.glyph, fg, Modifier.size(28.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         item.label, color = fg, fontSize = 10.sp, fontFamily = SpaceMono,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         letterSpacing = 1.3.sp, maxLines = 1
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Box(
-                        Modifier.size(4.dp).clip(CircleShape)
-                            .background(if (selected) PaceN.Accent else androidx.compose.ui.graphics.Color.Transparent)
-                    )
+                    Spacer(Modifier.height(3.dp))
+                    if (selected) {
+                        PaceSignalDot(Modifier.size(5.dp))
+                    } else {
+                        Spacer(Modifier.size(5.dp))
+                    }
                 }
             }
         }

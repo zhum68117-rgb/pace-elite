@@ -4,8 +4,8 @@ import android.animation.ValueAnimator
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -15,17 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,7 +75,7 @@ internal data class PaceRoute(val key: String, val depth: Int) {
         if (root && next.root) (next.tab ?: 0) > (tab ?: 0) else next.depth >= depth
 }
 
-/** A destination and its parent are derived from the same immutable stack for gestures and button back. */
+/** A destination and its parent are derived from the same immutable stack for back and transitions. */
 internal data class PaceNavigation(val tab: Int = 0, private val pages: List<String> = emptyList()) {
     val page: String? get() = pages.lastOrNull()
     fun containsPage(name: String) = name in pages
@@ -94,159 +89,46 @@ internal data class PaceNavigation(val tab: Int = 0, private val pages: List<Str
     }
 }
 
-private class PaceBackGestureSession {
-    var channel: Channel<Float>? = null
-    var job: Job? = null
-    var cancelled = false
-}
+/** Nothing motion: one crisp ease-out curve, no spring and no bounce. */
+internal val PaceEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-/** A [Transition] plus the edge-swipe modifier that drives the same seekable timeline. */
-internal class PacePageTransition(
-    val transition: Transition<PaceRoute>,
-    val swipeModifier: Modifier
-)
-
-/** A single timeline drives the content, fixed header and floating dock, including cancelled edge swipes. */
-@Composable
-internal fun rememberPageTransition(
-    route: PaceRoute,
-    parent: PaceRoute?,
-    onBack: () -> Unit
-): PacePageTransition {
-    val state = remember { SeekableTransitionState(route) }
-    val transition = rememberTransition(state, label = "Pace navigation")
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(route) { state.animateTo(route) }
-    val session = remember { PaceBackGestureSession() }
-    val currentRoute by rememberUpdatedState(route)
-    val currentParent by rememberUpdatedState(parent)
-    val currentOnBack by rememberUpdatedState(onBack)
-
-    fun begin() {
-        val destination = currentParent ?: return
-        val canSeek = state.currentState == currentRoute && state.targetState == currentRoute
-        session.job?.cancel()
-        session.cancelled = false
-        val channel = Channel<Float>(Channel.CONFLATED)
-        session.channel = channel
-        session.job = scope.launch {
-            var sought = false
-            for (p in channel) {
-                if (canSeek) {
-                    sought = true
-                    state.seekTo(p.coerceIn(0f, 1f), destination)
-                }
-            }
-            if (session.cancelled) {
-                if (sought) state.animateTo(currentRoute, tween(220, easing = PaceEase))
-            } else {
-                currentOnBack()
-            }
-        }
-    }
-
-    fun progress(p: Float) {
-        session.channel?.trySend(p)
-    }
-
-    fun cancel() {
-        val channel = session.channel
-        session.channel = null
-        session.cancelled = true
-        channel?.close()
-    }
-
-    fun finish() {
-        val channel = session.channel
-        session.channel = null
-        if (channel == null) {
-            currentOnBack()
-        } else {
-            channel.trySend(1f)
-            channel.close()
-        }
-    }
-
-    val bridge = rememberPaceBackBridge(
-        enabled = parent != null,
-        onStart = { begin() },
-        onProgress = { p -> progress(p) },
-        onCancel = { cancel() },
-        onInvoked = { finish() }
-    )
-    val swipe = remember(bridge, parent != null) { Modifier.paceBackSwipe(parent != null, bridge) }
-    DisposableEffect(bridge) {
-        onDispose {
-            session.cancelled = true
-            session.job?.cancel()
-            session.channel?.close()
-            session.channel = null
-        }
-    }
-    return remember(transition, swipe) { PacePageTransition(transition, swipe) }
-}
-
-/** State used by full-screen dialogs to follow a predictive-back drag. */
-internal data class PacePredictiveDismiss(
-    val progress: State<Float>,
-    val swipeModifier: Modifier
-)
-
-/** Drives a dialog's scale/fade and supports the same edge-swipe fallback as page navigation. */
-@Composable
-internal fun rememberPredictiveDismiss(onDismiss: () -> Unit): PacePredictiveDismiss {
-    val progressState = remember { mutableFloatStateOf(0f) }
-    val scope = rememberCoroutineScope()
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val bridge = rememberPaceBackBridge(
-        enabled = true,
-        onStart = { progressState.floatValue = 0f },
-        onProgress = { p -> progressState.floatValue = p.coerceIn(0f, 1f) },
-        onCancel = {
-            scope.launch {
-                animate(progressState.floatValue, 0f, animationSpec = spring(dampingRatio = .86f, stiffness = 420f)) { value, _ ->
-                    progressState.floatValue = value
-                }
-            }
-        },
-        onInvoked = {
-            progressState.floatValue = 1f
-            currentOnDismiss()
-        }
-    )
-    val swipe = remember(bridge) { Modifier.paceBackSwipe(true, bridge) }
-    return remember(bridge) { PacePredictiveDismiss(progressState, swipe) }
-}
-
-/** Nothing motion: one ease-out curve (cubic-bezier(.25,.1,.25,1)); no spring, no bounce. */
-private val PaceEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
-
+/**
+ * Pages lead with a short travel + fade: forward entries come from the right, exits settle left;
+ * back reverses that with the outgoing page lifting away. Tabs use a quieter fade-through.
+ */
 internal fun AnimatedContentTransitionScope<PaceRoute>.paceTransform(header: Boolean): ContentTransform {
     val forward = initialState.forwardTo(targetState)
     val tabs = initialState.root && targetState.root
     val sign = if (forward) 1 else -1
-    val duration = when { header -> 300; tabs -> 240; else -> 320 }
-    val slide = tween<IntOffset>(durationMillis = duration, easing = PaceEase)
+
     if (header) {
-        // Keep labels on separate sides of the moving edge even if a back swipe is held midway.
-        return (slideInHorizontally(slide) { it * sign } togetherWith
-            slideOutHorizontally(slide) { -it * sign }).using(null)
+        val enter = fadeIn(tween(180, delayMillis = 20, easing = PaceEase), initialAlpha = .55f) +
+            slideInHorizontally(tween(280, easing = PaceEase)) { (it * 0.16f).toInt() * sign }
+        val exit = fadeOut(tween(160, easing = PaceEase), targetAlpha = .45f) +
+            slideOutHorizontally(tween(240, easing = PaceEase)) { -(it * 0.12f).toInt() * sign }
+        return (enter togetherWith exit).using(null)
     }
-    val incoming = when { tabs -> .30f; forward -> 1f; else -> .24f }
-    val outgoing = when { tabs -> .30f; forward -> .24f; else -> 1f }
-    // Secondary screens carry their own background. Keep the top page opaque during a back drag.
-    val enter = slideInHorizontally(slide) { (it * incoming).toInt() * sign } + when {
-        tabs -> fadeIn(tween(180, easing = PaceEase))
-        forward -> EnterTransition.None
-        else -> fadeIn(tween(200, easing = PaceEase), initialAlpha = .70f)
+
+    if (tabs) {
+        val enter = fadeIn(tween(230, easing = PaceEase)) +
+            slideInHorizontally(tween(300, easing = PaceEase)) { (it * 0.06f).toInt() * sign } +
+            scaleIn(tween(300, easing = PaceEase), initialScale = 0.988f)
+        val exit = fadeOut(tween(180, easing = PaceEase)) +
+            slideOutHorizontally(tween(220, easing = PaceEase)) { -(it * 0.04f).toInt() * sign } +
+            scaleOut(tween(220, easing = PaceEase), targetScale = 0.992f)
+        return (enter togetherWith exit).apply { targetContentZIndex = 0f }.using(null)
     }
-    val exit = slideOutHorizontally(slide) { -(it * outgoing).toInt() * sign } + when {
-        tabs -> fadeOut(tween(160, easing = PaceEase))
-        forward -> fadeOut(tween(160, easing = PaceEase), targetAlpha = .80f)
-        else -> ExitTransition.None
-    }
-    // Every entry keeps the same stacking order on push, pop and cancelled back.
-    // A second pop must not put both pages at the same z-index.
+
+    val enter = slideInHorizontally(tween(320, easing = PaceEase)) {
+            (it * if (forward) 1f else 0.22f).toInt() * sign
+        } +
+        (if (forward) EnterTransition.None else fadeIn(tween(180, easing = PaceEase), initialAlpha = .72f)) +
+        scaleIn(tween(320, easing = PaceEase), initialScale = .994f)
+    val exit = slideOutHorizontally(tween(320, easing = PaceEase)) {
+            (it * if (forward) 0.22f else 1f).toInt() * -sign
+        } +
+        fadeOut(tween(240, easing = PaceEase), targetAlpha = if (forward) .55f else .90f) +
+        scaleOut(tween(320, easing = PaceEase), targetScale = .992f)
     return (enter togetherWith exit).apply { targetContentZIndex = targetState.depth.toFloat() }.using(null)
 }
 
@@ -271,17 +153,18 @@ internal fun Modifier.paceSurface(dark: Boolean, radius: Dp): Modifier {
     return this.clip(shape).background(fill).border(1.dp, line, shape)
 }
 
-/** Nothing hardware actions: ink pill for primary, hairline outline for secondary. Flat, no shadow. */
-internal fun Modifier.paceAction(primary: Boolean, enabled: Boolean, dark: Boolean): Modifier {
+/** Nothing hardware actions: ink fill for primary, signal red for the single main action, hairline outline otherwise. */
+internal fun Modifier.paceAction(primary: Boolean, enabled: Boolean, dark: Boolean, signal: Boolean = false): Modifier {
     val shape = RoundedCornerShape(PaceN.ControlRadius)
     val fill = when {
         !enabled -> PaceN.raised(dark)
+        signal -> PaceN.Accent
         primary -> PaceN.display(dark)
         else -> Color.Transparent
     }
     val line = when {
         !enabled -> PaceN.border(dark)
-        primary -> Color.Transparent
+        primary || signal -> Color.Transparent
         else -> PaceN.borderVisible(dark)
     }
     return elasticPress(enabled, .05f).clip(shape)

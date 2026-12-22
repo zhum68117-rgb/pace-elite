@@ -163,7 +163,12 @@ fun V4SectionLabel(text: String, right: String? = null, onRight: (() -> Unit)? =
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            V4Icon(icon, c.onBackgroundVariant, Modifier.size(15.dp))
+            val dot = paceDotFor(icon)
+            if (dot != null) {
+                PaceDotIcon(dot, c.onBackgroundVariant, Modifier.size(20.dp))
+            } else {
+                V4Icon(icon, c.onBackgroundVariant, Modifier.size(15.dp))
+            }
         } else {
             PaceGlyphDots(Modifier.size(9.dp), tint = c.onBackgroundVariant)
         }
@@ -200,14 +205,17 @@ fun V4StatusPill(status: String, label: String? = null) {
         else -> "未评估"
     }
     val shape = RoundedCornerShape(50)
+    val signal = status == "red"
+    val borderTint = if (signal) PaceN.Accent.copy(alpha = .55f) else PaceN.borderVisible(dark)
+    val labelTint = if (signal) PaceN.accentText(dark) else c.onBackground
     Row(
-        Modifier.clip(shape).border(1.dp, PaceN.borderVisible(dark), shape)
+        Modifier.clip(shape).border(1.dp, borderTint, shape)
             .padding(start = 9.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(fg))
+        PaceSignalDot(Modifier.size(6.dp), color = fg, pulsing = signal)
         Spacer(Modifier.width(6.dp))
-        Text(text, color = c.onBackground, style = PaceT.Label.copy(letterSpacing = 0.04.em))
+        Text(text, color = labelTint, style = PaceT.Label.copy(letterSpacing = 0.04.em))
     }
 }
 
@@ -232,24 +240,33 @@ fun V4Button(
     enabled: Boolean = true,
     dark: Boolean = MiuixTheme.colorScheme.onBackground.luminance() > .5f,
     compact: Boolean = false,
+    signal: Boolean = false,
+    dot: PaceDotGlyph? = null,
     onClick: () -> Unit
 ) {
     val c = MiuixTheme.colorScheme
     val fg = when {
         !enabled -> PaceN.disabled(dark)
+        signal -> Color.White
         primary -> PaceN.bg(dark)
         else -> c.onBackground
     }
     Box(
         modifier.defaultMinSize(minHeight = if (compact) 36.dp else 46.dp)
-            .paceAction(primary, enabled, dark)
+            .paceAction(primary, enabled, dark, signal)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 14.dp else 20.dp, vertical = if (compact) 7.dp else 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text.uppercase(), color = fg,
-            style = PaceT.Label.copy(fontSize = if (compact) 11.sp else 13.sp, letterSpacing = 0.06.em),
-            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (dot != null) {
+                PaceDotIcon(dot, fg, Modifier.size(if (compact) 15.dp else 17.dp))
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(text.uppercase(), color = fg,
+                style = PaceT.Label.copy(fontSize = if (compact) 11.sp else 13.sp, letterSpacing = 0.06.em),
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -584,9 +601,16 @@ fun V4MetricRing(value: Double?, range: Pair<Float, Float>, color: Color, size: 
 
 @Composable
 fun V4HealthRing(key: String, value: Double?, range: Pair<Float, Float>, color: Color, size: Dp = 36.dp) {
+    val dark = MiuixTheme.colorScheme.onBackground.luminance() > 0.5f
+    val dot = when (key) {
+        "rhr" -> PaceDotGlyph.Heart
+        "hrv", "stress" -> PaceDotGlyph.Bolt
+        "sleepH" -> PaceDotGlyph.Moon
+        else -> PaceDotGlyph.Star
+    }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         V4MetricRing(value, range, color, size)
-        V4Icon(v4HealthIcon(key), color.copy(alpha = 0.92f), Modifier.size(size * 0.42f))
+        PaceDotIcon(dot, color.copy(alpha = 0.95f), Modifier.size(size * 0.58f))
     }
 }
 

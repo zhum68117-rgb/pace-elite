@@ -130,7 +130,11 @@ internal fun DailyLoadChart(activities: JSONArray, dark: Boolean) {
     }
     Spacer(Modifier.height(14.dp))
     if (total == null && missing == 0) {
-        Text("近 $count 天没有已同步的活动。", color = c.onBackgroundVariant, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PaceGlyphMatrix(PaceMatrixGlyph.Sound, Modifier.size(48.dp), tint = c.onBackgroundVariant, wakeKey = "load-empty:$count")
+            Spacer(Modifier.width(12.dp))
+            Text("近 $count 天没有已同步的活动。", color = c.onBackgroundVariant, fontSize = 12.sp)
+        }
         return
     }
     LoadColumns(days, selected, dark) { selected = it }

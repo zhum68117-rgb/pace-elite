@@ -11,6 +11,20 @@
 - **恢复记录**：每日填写静息心率、HRV、疼痛、主观疲劳、睡眠质量、备注
 - **健康 / 活动详情**：心率、配速、训练负荷、肌群热图、力量训练动作
 
+## 4.0.0 变更
+
+**点阵图标系统、自定义页面动效、Nothing 风格 P 图标与文案精简**
+
+- **移除预测性返回，改为自定义进出场动画**：关闭 `enableOnBackInvokedCallback`，所有页面改用标准 `BackHandler`；二级页面采用不透明滑入/滑出 + 轻微视差与淡出，Tab 使用淡入淡出，底部栏滑入滑出，对话框缩放淡入淡出，Garmin 全屏登录改为横向滑入/滑出。系统返回只在手势结束后触发一次，不再出现「返回没反应 / 动画不跟手」。
+- **16×16 功能点阵图标**：底部导航、区段标题、指标卡、按钮与健康环图标全部升级为 16×16 真圆点阵（21 枚：Home / Run / Chat / User / Heart / Moon / Bolt / Calendar / Clock / Download / Info / Gear / Plus / Check / Close / Star / Signal / Grid / Folder / Search / Play），轮廓由 24×24 单线几何统一栅格化，笔画、重心、留白一致。
+- **25×25 Glyph Matrix**：新增圆形点阵面板（Power / Play / Heart / Live / Arrow / Sound / Smiley / Plus / Pulse / Moon / Check / Clock），用于首页恢复状态、训练状态、成绩预测空态、训练记录空态与更新提示；带逐点唤醒扫描、红色 LIVE 呼吸脉冲。
+- **红色重点**：红色用于统一的主操作（训练日「进入训练」）、告警/恢复信号、超范围健康数值、更新提示与 Tab 信号点；其余保持黑白反转。
+- **App 图标重做**：19×19 点阵斜体 **P** + 三条递进速度线 + 红色信号点，纯黑底；包含自适应前景、圆形、旧式 PNG、Android 13+ 单色主题图标与启动页，App 内品牌标同步替换。
+- **动效细节**：点阵唤醒、信号点呼吸、进度条分段动画、Toast ease-out、页面滑入视差、Tab 栏与对话框进出场；全部移除弹簧回弹。
+- **文案精简**：继续删除重复的状态说明与多余副标题，让标题、按钮、数值与留白自己解释布局；训练状态、指南与实际数据相关提示仍保留。
+- **第三方许可**：点阵图标与设计规范参考 `vibe-nothing-ui-design`（MIT），许可文本见 `licenses/vibe-nothing-ui-LICENSE.txt`。
+- **验证**：190 项 JVM 单元测试通过；Android 17（API 37.2）模拟器核对浅/深色首页、训练、教练、训练状态、记录、设置、健康页与系统返回动画。
+
 ## 3.15.0 变更
 
 **应用内一键更新、ColorOS 17 返回手势兜底、Nothing 风格细节精修与 Bug 修复**
@@ -79,8 +93,8 @@
 
 ## 下载安装包
 
-- 最新 APK：[`dist/PaceElite-v3.15.0.apk`](dist/PaceElite-v3.15.0.apk)（43.7 MiB / 45.8 MB，debug 签名）
-- SHA-256：`cbf7355f66e4561ab5c20af16601d920fa695555c647bd5c921cb9a753ab9571`
+- 最新 APK：[`dist/PaceElite-v4.0.0.apk`](dist/PaceElite-v4.0.0.apk)（43.7 MiB / 45.8 MB，debug 签名）
+- SHA-256：`97fe0b146a8a51d93da81205203594a623b608fad5ab893eb8f1c7ead86c68a7`
 - 也可以在 [Releases](../../releases) 里下载
 
 ## 构建
