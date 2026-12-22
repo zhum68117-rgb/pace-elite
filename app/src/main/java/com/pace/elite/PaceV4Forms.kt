@@ -3,10 +3,14 @@ package com.pace.elite
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -48,24 +53,50 @@ fun V4Field(
     placeholder: String = ""
 ) {
     val c = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
-    Column(modifier.padding(vertical = 4.dp)) {
-        Text(label, color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(16.dp)
+    val fill by animateColorAsState(
+        if (focused) c.surfaceContainerHigh.copy(alpha = .90f) else c.surfaceContainerHigh.copy(alpha = .54f),
+        label = "Field fill"
+    )
+    val line by animateColorAsState(
+        if (focused) c.primary else c.outline.copy(alpha = .72f),
+        label = "Field border"
+    )
+    val lineWidth by animateDpAsState(if (focused) 1.5.dp else 1.dp, label = "Field border width")
+    Column(modifier.padding(vertical = 5.dp)) {
+        Row(
+            Modifier.padding(start = 2.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                color = if (focused) c.primary else c.onBackgroundVariant,
+                fontSize = 12.sp,
+                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium
+            )
+        }
         Box(
-            Modifier.fillMaxWidth().clip(shape).background(c.surfaceContainerHigh.copy(alpha = 0.55f))
-                .border(1.dp, c.outline.copy(alpha = 0.5f), shape).padding(horizontal = 12.dp, vertical = 10.dp)
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp)
+                .clip(shape)
+                .background(fill)
+                .border(lineWidth, line, shape)
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            contentAlignment = Alignment.CenterStart
         ) {
             if (value.isEmpty() && placeholder.isNotEmpty()) {
-                Text(placeholder, color = c.onBackgroundVariant.copy(alpha = 0.6f), fontSize = 14.sp)
+                Text(placeholder, color = c.onBackgroundVariant.copy(alpha = 0.56f), fontSize = 14.sp)
             }
             BasicTextField(
                 value = value,
                 onValueChange = onChange,
                 singleLine = singleLine,
+                interactionSource = interaction,
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 visualTransformation = if (keyboardType == KeyboardType.Password) androidx.compose.ui.text.input.PasswordVisualTransformation()
                     else androidx.compose.ui.text.input.VisualTransformation.None,
-                textStyle = TextStyle(color = c.onBackground, fontSize = 14.sp),
+                textStyle = TextStyle(color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp),
                 cursorBrush = SolidColor(c.primary),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -201,12 +232,7 @@ fun V4ProfileScreen(
                 Text("目标预设", color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("5km", "10km", "半马", "全马", "康复").forEach { g ->
-                        val on = goal == g
-                        Box(
-                            Modifier.elasticPress().clip(RoundedCornerShape(50))
-                                .background(if (on) c.primary else c.surfaceContainerHigh.copy(alpha = 0.55f))
-                                .clickable { goal = g }.padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) { Text(g, color = if (on) c.onPrimary else c.onBackground, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                        PaceChoiceChip(g, selected = goal == g, onClick = { goal = g })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -215,16 +241,11 @@ fun V4ProfileScreen(
                 }
                 Text("训练安排到目标日前一天，目标日单独标记。", color = c.onBackgroundVariant, fontSize = 11.sp)
                 Text("训练模式", color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("elliptical" to "低冲击训练", "runwalk" to "走跑交替", "running" to "跑步训练").forEach { (k, label) ->
-                        val on = mode == k
-                        Box(
-                            Modifier.weight(1f).elasticPress().clip(RoundedCornerShape(12.dp))
-                                .background(if (on) c.primary else c.surfaceContainerHigh.copy(alpha = 0.55f))
-                                .clickable { mode = k }.padding(vertical = 9.dp), contentAlignment = Alignment.Center
-                        ) { Text(label, color = if (on) c.onPrimary else c.onBackground, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
-                    }
-                }
+                PaceSegmentedChoice(
+                    options = listOf("elliptical" to "低冲击训练", "runwalk" to "走跑交替", "running" to "跑步训练"),
+                    selected = mode,
+                    onSelect = { mode = it }
+                )
                 V4Field("伤情/阶段", injury, { injury = it }, placeholder = "如：膝外侧肌腱康复期")
             }
         }
@@ -322,103 +343,148 @@ fun V4OnboardingScreen(
         trainDays = trainDays.toList().sorted(), longDay = choice.long ?: -1, qualityDay = choice.quality ?: -1
     )
     val problem = profileProblem(candidate)
+    val checks = listOf(
+        name.isNotBlank(),
+        goal.isNotBlank(),
+        goalDate.isNotBlank(),
+        mode.isNotBlank(),
+        injury.isNotBlank(),
+        (lthr.toIntOrNull() ?: 0) > 0,
+        (baseRhr.toIntOrNull() ?: 0) > 0,
+        (baseHrv.toIntOrNull() ?: 0) > 0,
+        (resBase.toIntOrNull() ?: 0) > 0,
+        startDate.isNotBlank(),
+        trainDays.isNotEmpty()
+    )
+    val completed = checks.count { it }
 
-    LazyColumn(
-        Modifier.fillMaxSize().background(c.background).imePadding().navigationBarsPadding().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
-                Text("首次使用", color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text("完善个人资料", color = c.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp))
-                Text("以下资料没有预设值，需要你逐项填写。课表、心率区间和恢复判断都以这里为准。",
-                    color = c.onBackgroundVariant, fontSize = 12.sp, lineHeight = 18.sp,
-                    modifier = Modifier.padding(top = 6.dp))
+    Box(Modifier.fillMaxSize()) {
+        PaceBackground(Modifier.matchParentSize(), dark, 0)
+        LazyColumn(
+            Modifier.fillMaxSize().imePadding().navigationBarsPadding().statusBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 44.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                PaceFeaturePanel(null, dark, padding = 18.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PaceBrandMark(Modifier.size(48.dp), 15.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("PACE ELITE", color = c.primary, fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                            Text("完善个人资料", color = c.onBackground, fontSize = 25.sp,
+                                fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp,
+                                modifier = Modifier.padding(top = 1.dp))
+                        }
+                        V4TinyPill("仅存本机", c.primary)
+                    }
+                    Spacer(Modifier.height(11.dp))
+                    Text(
+                        "资料没有预设值，需要你逐项填写。课表、心率区间和恢复判断都会以这里为准，保存后即可开始。",
+                        color = c.onBackgroundVariant, fontSize = 12.sp, lineHeight = 19.sp
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("资料完整度", color = c.onBackgroundVariant, fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text("$completed / ${checks.size}", color = c.primary, fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(7.dp))
+                    PaceProgressBar(completed.toFloat() / checks.size.coerceAtLeast(1), Modifier.fillMaxWidth())
+                }
             }
-        }
-        item {
-            FoldSection("基本资料", icon = V4IconKind.Profile, summary = "姓名 · 目标 · 伤情") {
-                V4Card(dark, padding = 14.dp) {
-                    V4Field("姓名", name, { name = it }, placeholder = "你的名字")
-                    V4Field("训练目标", goal, { goal = it }, placeholder = "如：10km / 半马 / 全马 / 康复")
-                    Text("常用目标", color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("5km", "10km", "半马", "全马", "康复").forEach { g ->
-                            val on = goal == g
-                            Box(
-                                Modifier.elasticPress().clip(RoundedCornerShape(50))
-                                    .background(if (on) c.primary else c.surfaceContainerHigh.copy(alpha = 0.55f))
-                                    .clickable { goal = g }.padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) { Text(g, color = if (on) c.onPrimary else c.onBackground, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+            item {
+                FoldSection("基本资料", icon = V4IconKind.Profile, summary = "姓名 · 目标 · 伤情") {
+                    V4Card(dark, padding = 16.dp) {
+                        V4Field("姓名", name, { name = it }, placeholder = "你的名字")
+                        V4Field("训练目标", goal, { goal = it }, placeholder = "如：10km / 半马 / 全马 / 康复")
+                        Text("常用目标", color = c.onBackgroundVariant, fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 5.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("5km", "10km", "半马", "全马", "康复").forEach { g ->
+                                PaceChoiceChip(g, selected = goal == g, onClick = { goal = g })
+                            }
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        V4Field("比赛 / 目标日期", goalDate, { goalDate = it }, placeholder = "YYYY-MM-DD")
+                        Text("训练安排到目标日前一天，目标日单独标记。", color = c.onBackgroundVariant,
+                            fontSize = 11.sp, modifier = Modifier.padding(start = 2.dp))
+                        Text("训练模式", color = c.onBackgroundVariant, fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 5.dp))
+                        PaceSegmentedChoice(
+                            options = listOf("elliptical" to "低冲击训练", "runwalk" to "走跑交替", "running" to "跑步训练"),
+                            selected = mode,
+                            onSelect = { mode = it }
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        V4Field("伤情 / 阶段", injury, { injury = it }, placeholder = "没有伤病请填「无伤病」")
+                    }
+                }
+            }
+            item {
+                FoldSection("心率与基准", icon = V4IconKind.Heart, summary = "阈值心率 · 静息心率 · HRV") {
+                    V4Card(dark, padding = 16.dp) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            V4Field("阈值心率 LTHR", lthr, { lthr = it }, Modifier.weight(1f), KeyboardType.Number, placeholder = "bpm")
+                            V4Field("基准静息心率", baseRhr, { baseRhr = it }, Modifier.weight(1f), KeyboardType.Number, placeholder = "bpm")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            V4Field("基准 HRV", baseHrv, { baseHrv = it }, Modifier.weight(1f), KeyboardType.Number, placeholder = "ms")
+                            V4Field("椭圆机基准阻力", resBase, { resBase = it }, Modifier.weight(1f), KeyboardType.Number, placeholder = "0–30")
                         }
                     }
-                    V4Field("比赛 / 目标日期", goalDate, { goalDate = it }, placeholder = "YYYY-MM-DD")
-                    Text("训练安排到目标日前一天，目标日单独标记。", color = c.onBackgroundVariant, fontSize = 11.sp)
-                    Text("训练模式", color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("elliptical" to "低冲击训练", "runwalk" to "走跑交替", "running" to "跑步训练").forEach { (k, label) ->
-                            val on = mode == k
-                            Box(
-                                Modifier.weight(1f).elasticPress().clip(RoundedCornerShape(12.dp))
-                                    .background(if (on) c.primary else c.surfaceContainerHigh.copy(alpha = 0.55f))
-                                    .clickable { mode = k }.padding(vertical = 9.dp), contentAlignment = Alignment.Center
-                            ) { Text(label, color = if (on) c.onPrimary else c.onBackground, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                }
+            }
+            item {
+                FoldSection("周期设置", icon = V4IconKind.Calendar, summary = "每周 ${trainDays.size} 天 · $startDate 起") {
+                    V4Card(dark, padding = 16.dp) {
+                        V4Field("计划开始日期", startDate, { startDate = it }, Modifier.fillMaxWidth(), placeholder = "YYYY-MM-DD")
+                        WeekChoiceRow("可训练日", trainDays, (0..6).toSet()) { index ->
+                            trainDays = if (index in trainDays) trainDays - index else trainDays + index
                         }
-                    }
-                    V4Field("伤情 / 阶段", injury, { injury = it }, placeholder = "没有伤病请填「无伤病」")
-                }
-            }
-        }
-        item {
-            FoldSection("心率与基准", icon = V4IconKind.Heart, summary = "阈值心率 · 静息心率 · HRV") {
-                V4Card(dark, padding = 14.dp) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        V4Field("阈值心率 LTHR", lthr, { lthr = it }, Modifier.weight(1f), KeyboardType.Number, placeholder = "bpm")
-                        V4Field("基准静息心率", baseRhr, { baseRhr = it }, Modifier.weight(1f), KeyboardType.Number, placeholder = "bpm")
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        V4Field("基准 HRV", baseHrv, { baseHrv = it }, Modifier.weight(1f), KeyboardType.Number, placeholder = "ms")
-                        V4Field("椭圆机基准阻力", resBase, { resBase = it }, Modifier.weight(1f), KeyboardType.Number, placeholder = "0–30")
+                        WeekChoiceRow("长课日", setOfNotNull(choice.long), trainDays) { index ->
+                            if (index == choice.quality) qualityDay = choice.long ?: qualityDay
+                            longDay = index
+                        }
+                        WeekChoiceRow("质量课日", setOfNotNull(choice.quality), trainDays - setOfNotNull(choice.long)) {
+                            qualityDay = it
+                        }
+                        val scheduleHint = when (trainDays.size) {
+                            0 -> "请先选择每周哪几天可以训练。"
+                            1 -> "每周只选一天时，不单独安排质量课。"
+                            else -> "灰色为不可选日期。长课日与质量课日分开安排。"
+                        }
+                        Text(scheduleHint, color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
-        }
-        item {
-            FoldSection("周期设置", icon = V4IconKind.Calendar, summary = "每周 ${trainDays.size} 天 · $startDate 起") {
-                V4Card(dark, padding = 14.dp) {
-                    V4Field("计划开始日期", startDate, { startDate = it }, Modifier.fillMaxWidth(), placeholder = "YYYY-MM-DD")
-                    WeekChoiceRow("可训练日", trainDays, (0..6).toSet()) { index ->
-                        trainDays = if (index in trainDays) trainDays - index else trainDays + index
+            item {
+                if (problem != null) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(c.primary.copy(alpha = .10f))
+                            .border(.8.dp, c.primary.copy(alpha = .20f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(c.primary))
+                        Spacer(Modifier.width(9.dp))
+                        Text(problem, color = c.primary, fontSize = 12.sp, lineHeight = 18.sp)
                     }
-                    WeekChoiceRow("长课日", setOfNotNull(choice.long), trainDays) { index ->
-                        if (index == choice.quality) qualityDay = choice.long ?: qualityDay
-                        longDay = index
-                    }
-                    WeekChoiceRow("质量课日", setOfNotNull(choice.quality), trainDays - setOfNotNull(choice.long)) { index ->
-                        qualityDay = index
-                    }
-                    val scheduleHint = when (trainDays.size) {
-                        0 -> "请先选择每周哪几天可以训练。"
-                        1 -> "每周只选一天时，不单独安排质量课。"
-                        else -> "灰色为不可选日期。长课日与质量课日分开安排。"
-                    }
-                    Text(scheduleHint, color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                    Spacer(Modifier.height(8.dp))
                 }
-            }
-        }
-        item {
-            if (problem != null) {
-                Text(problem, color = c.primary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
-            }
-            Spacer(Modifier.height(6.dp))
-            V4Button("完成并开始使用", Modifier.fillMaxWidth(), primary = true, enabled = problem == null, dark = dark) {
-                onDone(candidate)
-            }
-            if (goalDate.trim().isNotEmpty() && goalDate.trim() < todayIso) {
-                Text("目标日期已过，保存后本期计划将结束。", color = c.primary, fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+                V4Button("完成并开始使用", Modifier.fillMaxWidth(), primary = true, enabled = problem == null, dark = dark) {
+                    onDone(candidate)
+                }
+                if (goalDate.trim().isNotEmpty() && goalDate.trim() < todayIso) {
+                    Text("目标日期已过，保存后本期计划将结束。", color = c.primary, fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+                }
+                Text("所有资料只保存在本机，可随时在「我的 → 个人资料」修改。",
+                    color = c.onBackgroundVariant.copy(alpha = .82f), fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
             }
         }
     }

@@ -148,35 +148,35 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         "light" -> false
         else -> systemDark
     }
-    val blue = if (dark) Color(0xFFA8C7FA) else Color(0xFF0B57D0)
+    val blue = if (dark) Color(0xFF9DC7FF) else Color(0xFF1768E8)
     val scheme = if (dark) darkColorScheme(
         primary = blue,
-        onPrimary = Color(0xFF062E6F),
+        onPrimary = Color(0xFF052B5D),
         primaryVariant = blue,
-        primaryContainer = Color(0xFF0842A0),
-        background = Color(0xFF101418),
-        onBackground = Color(0xFFE3E3E3),
-        onBackgroundVariant = Color(0xFFC4C7C5),
-        surface = Color(0xFF101418),
-        surfaceContainer = Color(0xFF171C22),
-        surfaceContainerHigh = Color(0xFF21262C),
-        onSurfaceContainerHigh = Color(0xFFD5DEE8),
-        outline = Color(0xFF2C333E),
-        dividerLine = Color(0xFF2C333E)
+        primaryContainer = Color(0xFF1452A4),
+        background = Color(0xFF07111F),
+        onBackground = Color(0xFFF0F5FF),
+        onBackgroundVariant = Color(0xFFA8B9D1),
+        surface = Color(0xFF0A1627),
+        surfaceContainer = Color(0xFF102036),
+        surfaceContainerHigh = Color(0xFF1A2C46),
+        onSurfaceContainerHigh = Color(0xFFE3EDFA),
+        outline = Color(0xFF2C405C),
+        dividerLine = Color(0xFF233650)
     ) else lightColorScheme(
         primary = blue,
         onPrimary = Color.White,
         primaryVariant = blue,
-        primaryContainer = Color(0xFFD3E3FD),
-        background = Color(0xFFF7F9FC),
-        onBackground = Color(0xFF1A1C1E),
-        onBackgroundVariant = Color(0xFF44474E),
-        surface = Color(0xFFF7F9FC),
+        primaryContainer = Color(0xFFDDEBFF),
+        background = Color(0xFFF3F7FE),
+        onBackground = Color(0xFF111A27),
+        onBackgroundVariant = Color(0xFF5C6A7E),
+        surface = Color(0xFFF6F9FF),
         surfaceContainer = Color.White,
-        surfaceContainerHigh = Color(0xFFEEF2F8),
-        onSurfaceContainerHigh = Color(0xFF1A1C1E),
-        outline = Color(0xFFDDE3EE),
-        dividerLine = Color(0xFFE5EAF2)
+        surfaceContainerHigh = Color(0xFFEAF1FB),
+        onSurfaceContainerHigh = Color(0xFF172335),
+        outline = Color(0xFFD4E0F0),
+        dividerLine = Color(0xFFE1EAF6)
     )
     val view = LocalView.current
     SideEffect {
@@ -545,13 +545,13 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                         backdrop = if (realGlass) contentBackdrop else null,
                         style = GlassDefaults.style(dark),
                         material = GlassMaterials.puredThinGlass(dark),
-                        height = 60.dp,
+                        height = 64.dp,
                         selectedColor = colors.primary,
-                        unselectedColor = colors.onBackgroundVariant,
-                        indicatorColor = colors.primary.copy(alpha = .14f),
-                        indicatorPressedColor = colors.primary.copy(alpha = .22f),
+                        unselectedColor = colors.onBackgroundVariant.copy(alpha = .92f),
+                        indicatorColor = colors.primary.copy(alpha = .17f),
+                        indicatorPressedColor = colors.primary.copy(alpha = .28f),
                         defaultWindowInsetsPadding = false,
-                        modifier = Modifier.padding(horizontal = 18.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp)
                     )
                 }
                 AnimatedContent(
@@ -662,11 +662,11 @@ private fun PaceHeader(scene: PaceRoute, dark: Boolean, onBack: () -> Unit, onSe
 }
 
 @Composable
-private fun PaceBackground(modifier: Modifier, dark: Boolean, tab: Int) {
+internal fun PaceBackground(modifier: Modifier, dark: Boolean, tab: Int) {
     val drift = animateFloatAsState(tab.toFloat(), spring(.84f, 148f), label = "Palette")
-    val base = if (dark) listOf(Color(0xFF0A1628), Color(0xFF080E1B), Color(0xFF0E192A))
-        else listOf(Color(0xFFE4F0FF), Color(0xFFF2F7FF), Color(0xFFEAF2FC))
-    Canvas(modifier.background(Brush.verticalGradient(base))) {
+    val base = if (dark) listOf(Color(0xFF07111F), Color(0xFF0A172A), Color(0xFF061321))
+        else listOf(Color(0xFFEAF3FF), Color(0xFFF8FBFF), Color(0xFFECF8FF))
+    Canvas(modifier.background(Brush.linearGradient(base))) {
         val w = size.width
         val h = size.height
         val t = drift.value / 3f
@@ -675,10 +675,18 @@ private fun PaceBackground(modifier: Modifier, dark: Boolean, tab: Int) {
             val r = radius * w
             drawCircle(Brush.radialGradient(listOf(tint, tint.copy(alpha = 0f)), center, r), r, center)
         }
-        glow(.08f + .66f * t, .05f, .88f, if (dark) Color(0x88345CE3) else Color(0xAA93BDFF))
-        glow(1f - .25f * t, .28f, .68f, if (dark) Color(0x5927B5B6) else Color(0xA186E8E0))
-        glow(-.1f + .48f * t, .76f, .74f, if (dark) Color(0x4A795CE5) else Color(0x73B2A4FE))
-        glow(.97f, .98f, .57f, if (dark) Color(0x412284DD) else Color(0x7FACD9FF))
+        // A translucent diagonal sheen keeps the canvas airy instead of flat.
+        drawRect(
+            Brush.linearGradient(
+                listOf(Color.White.copy(alpha = if (dark) .065f else .48f), Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0f)),
+                start = Offset(w * .08f, 0f), end = Offset(w * .82f, h * .72f)
+            )
+        )
+        glow(.04f + .66f * t, .00f, .96f, if (dark) Color(0xB43763E8) else Color(0xB580B4FF))
+        glow(1.02f - .24f * t, .24f, .78f, if (dark) Color(0x8A1AB8C9) else Color(0x957FD7EF))
+        glow(-.12f + .48f * t, .76f, .82f, if (dark) Color(0x6F6E59EC) else Color(0x6FB8A8FF))
+        glow(.96f, .96f, .68f, if (dark) Color(0x642C8EDD) else Color(0x74A8EDDF))
+        glow(.48f, .42f, .42f, if (dark) Color(0x332FB7B0) else Color(0x3AFFFFFF))
     }
 }
 
@@ -687,7 +695,7 @@ fun GlassBox(
     backdrop: LayerBackdrop?,
     dark: Boolean,
     modifier: Modifier = Modifier,
-    radius: Dp = 18.dp,
+    radius: Dp = 22.dp,
     padding: Dp = 16.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -699,17 +707,20 @@ fun GlassBox(
 
 @Composable
 fun GlassPill(backdrop: LayerBackdrop?, dark: Boolean, content: @Composable () -> Unit) {
-    Box(Modifier.paceGlass(backdrop, dark, 22.dp, floating = true)) { content() }
+    Box(Modifier.paceGlass(backdrop, dark, 28.dp, floating = true)) { content() }
 }
 
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier, right: String? = null, onRight: (() -> Unit)? = null) {
     val c = MiuixTheme.colorScheme
-    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(3.dp).height(15.dp).clip(RoundedCornerShape(2.dp)).background(c.primary))
-        Spacer(Modifier.width(8.dp))
+    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(17.dp).clip(RoundedCornerShape(3.dp))
+            .background(Brush.verticalGradient(listOf(c.primary, PaceVisual.Aqua))))
+        Spacer(Modifier.width(9.dp))
         Text(text, color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        if (right != null) Text(right, color = c.primary, fontSize = 13.sp, modifier = Modifier.clickable(enabled = onRight != null) { onRight?.invoke() }.padding(4.dp))
+        if (right != null) Text(right, color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.elasticPress().clip(RoundedCornerShape(50)).background(c.primary.copy(alpha = .10f))
+                .clickable(enabled = onRight != null) { onRight?.invoke() }.padding(horizontal = 10.dp, vertical = 5.dp))
     }
 }
 
@@ -722,7 +733,10 @@ private fun StatusPill(status: String, label: String) {
         "red" -> (if (isDark) Color(0x33FF453A) else Color(0x33FF3B30)) to (if (isDark) Color(0xFFFF8A80) else Color(0xFFD9382E))
         else -> (if (isDark) Color(0x33A8C7FA) else Color(0x220B57D0)) to (if (isDark) Color(0xFFA8C7FA) else Color(0xFF0B57D0))
     }
-    Box(Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 10.dp, vertical = 5.dp)) {
+    Row(Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, fg.copy(alpha = .18f), RoundedCornerShape(50))
+        .padding(start = 9.dp, end = 11.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(fg))
+        Spacer(Modifier.width(6.dp))
         Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -730,8 +744,8 @@ private fun StatusPill(status: String, label: String) {
 @Composable
 private fun MetricMini(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
     val c = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
-    Column(modifier.clip(shape).background(c.surfaceContainerHigh.copy(alpha = 0.42f)).border(1.dp, c.outline.copy(alpha = 0.35f), shape).padding(vertical = 9.dp, horizontal = 8.dp)) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(modifier.clip(shape).background(Brush.verticalGradient(listOf(c.surfaceContainerHigh.copy(alpha = .68f), c.surfaceContainerHigh.copy(alpha = .36f)))).border(.8.dp, c.outline.copy(alpha = 0.55f), shape).padding(vertical = 10.dp, horizontal = 8.dp)) {
         Text(label, color = c.onBackgroundVariant, fontSize = 10.sp)
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 3.dp)) {
             Text(value, color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -744,8 +758,8 @@ private fun MetricMini(label: String, value: String, unit: String, modifier: Mod
 @Composable
 private fun HealthMiniCard(title: String, health: JSONArray, key: String, unit: String, c: top.yukonga.miuix.kmp.theme.Colors, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val last = lastHealth(health, key)
-    val shape = RoundedCornerShape(16.dp)
-    Column(modifier.clip(shape).background(Brush.verticalGradient(listOf(c.surfaceContainerHigh.copy(alpha = 0.5f), c.surfaceContainerHigh.copy(alpha = 0.25f)))).border(1.dp, c.outline.copy(alpha = 0.35f), shape).clickable { onClick() }.padding(10.dp)) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(modifier.elasticPress(depth = .025f).clip(shape).background(Brush.verticalGradient(listOf(c.surfaceContainerHigh.copy(alpha = 0.70f), c.surfaceContainerHigh.copy(alpha = 0.36f)))).border(.8.dp, c.outline.copy(alpha = 0.55f), shape).clickable { onClick() }.padding(11.dp)) {
         Text(title, color = c.onBackgroundVariant, fontSize = 11.sp)
         Text(if (last != null) formatVal(key, last) + unit else "—", color = c.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(4.dp))
@@ -857,10 +871,10 @@ fun PaceButton(text: String, modifier: Modifier = Modifier, filled: Boolean = tr
         filled -> c.onPrimary
         else -> c.primary
     }
-    Box(modifier.paceAction(filled, enabled, c.onBackground.luminance() > .5f)
+    Box(modifier.defaultMinSize(minHeight = 42.dp).paceAction(filled, enabled, c.onBackground.luminance() > .5f)
         .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
-        .padding(vertical = 11.dp, horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        .padding(vertical = 10.dp, horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = .1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -981,9 +995,9 @@ private fun PlanBoundaryCard(
     val c = MiuixTheme.colorScheme
     PaceFeaturePanel(backdrop, dark) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            V4Icon(V4IconKind.Calendar, c.primary, Modifier.size(23.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(day.role, color = c.onBackground, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            PaceIconBadge(V4IconKind.Calendar, size = 40.dp)
+            Spacer(Modifier.width(11.dp))
+            Text(day.role, color = c.onBackground, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
         }
         Text(day.dynDetail, color = c.onBackgroundVariant, fontSize = 14.sp, lineHeight = 21.sp,
             modifier = Modifier.padding(top = 10.dp))

@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -36,17 +37,23 @@ internal fun PaceWeekStrip(week: PlanWeek, selection: String, store: PaceStore, 
     val firstSlot = java.time.LocalDate.parse(week.days.first().iso).dayOfWeek.value - 1
     val index = week.days.indexOfFirst { it.iso == selection }.let { if (it < 0) -1 else it + firstSlot }
     val position = animateFloatAsState(index.coerceAtLeast(0).toFloat(), spring(.61f, 485f), label = "Selected day")
-    Box(Modifier.fillMaxWidth()) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(c.surfaceContainerHigh.copy(alpha = .32f))
+            .border(.7.dp, c.outline.copy(alpha = .38f), RoundedCornerShape(20.dp))
+            .padding(2.dp)
+    ) {
         if (index >= 0) Box(Modifier.matchParentSize()) {
-            val fill = if (dark) listOf(Color(0xFFC3E2FF), c.primary) else listOf(Color(0xFF3686FF), c.primary)
+            val fill = if (dark) listOf(Color(0xFFD0E9FF), c.primary, Color(0xFF76DBF2))
+            else listOf(Color(0xFF58AEFF), c.primary, Color(0xFF14A8CF))
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / 7)
                 .graphicsLayer {
                     translationX = size.width * position.value.coerceIn(-.12f, 6.12f) * if (layoutDirection == LayoutDirection.Ltr) 1f else -1f
                     val tension = abs(index - position.value).coerceAtMost(1f)
                     scaleX = 1f + tension * .13f
                     scaleY = 1f - tension * .06f
-                }.padding(horizontal = 1.dp).clip(RoundedCornerShape(16.dp))
-                .background(Brush.verticalGradient(fill)))
+                }.padding(horizontal = 1.dp).clip(RoundedCornerShape(17.dp))
+                .background(Brush.linearGradient(fill)))
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             repeat(7) { slot ->
@@ -99,8 +106,10 @@ internal fun PaceSportBadge(type: String?, dark: Boolean) {
         "rehab", "rest" -> if (dark) Color(0xFFD4BBFF) else Color(0xFF7052C2)
         else -> MiuixTheme.colorScheme.primary
     }
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp))
-        .background(Brush.linearGradient(listOf(tint.copy(alpha = .17f), tint.copy(alpha = .07f)))),
+    val shape = RoundedCornerShape(15.dp)
+    Box(Modifier.size(42.dp).clip(shape)
+        .background(Brush.linearGradient(listOf(tint.copy(alpha = .22f), tint.copy(alpha = .08f))))
+        .border(.75.dp, tint.copy(alpha = .20f), shape),
         contentAlignment = Alignment.Center) {
         V4Icon(icon, tint, Modifier.size(24.dp))
     }

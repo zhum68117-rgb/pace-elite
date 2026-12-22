@@ -172,18 +172,9 @@ private fun v4ActMeta(act: JSONObject, showDate: Boolean): String {
 
 @Composable
 internal fun V4Chips(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
-    val c = MiuixTheme.colorScheme
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (key, label) ->
-            val sel = key == selected
-            Box(
-                Modifier.elasticPress().pacePop(sel, .08f).clip(RoundedCornerShape(50))
-                    .background(if (sel) c.primary else c.surfaceContainerHigh.copy(alpha = 0.65f))
-                    .clickable { onSelect(key) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) {
-                Text(label, color = if (sel) c.onPrimary else c.onBackground, fontSize = 12.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-            }
+            PaceChoiceChip(label, selected = key == selected, onClick = { onSelect(key) })
         }
     }
 }
@@ -201,7 +192,8 @@ private fun V4RangeChips(selected: Int, onSelect: (Int) -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             Modifier.matchParentSize().padding(vertical = 6.dp).clip(CircleShape)
-                .background(c.surfaceContainerHigh.copy(alpha = 0.65f))
+                .background(c.surfaceContainerHigh.copy(alpha = 0.46f))
+                .border(.75.dp, c.outline.copy(alpha = 0.50f), CircleShape)
                 .drawBehind {
                     val segmentWidth = size.width / ranges.size
                     val position = indicator.value.coerceIn(0f, ranges.lastIndex.toFloat())
@@ -210,7 +202,7 @@ private fun V4RangeChips(selected: Int, onSelect: (Int) -> Unit) {
                     val inset = 3.dp.toPx()
                     val pillHeight = size.height - 2 * inset
                     drawRoundRect(
-                        color = c.primary,
+                        brush = Brush.horizontalGradient(listOf(c.primary, PaceVisual.Aqua)),
                         topLeft = Offset(segment * segmentWidth + inset - stretch, inset),
                         size = Size((segmentWidth - 2 * inset + 2 * stretch).coerceAtLeast(0f), pillHeight),
                         cornerRadius = CornerRadius(pillHeight / 2)
@@ -254,9 +246,14 @@ private fun v4JsonValue(rec: JSONObject?, key: String): Double? {
 @Composable
 private fun V4StatusLine(text: String, dark: Boolean, color: Color? = null) {
     val c = MiuixTheme.colorScheme
-    val bg = (color ?: c.onBackgroundVariant).copy(alpha = if (dark) 0.16f else 0.09f)
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 10.dp, vertical = 8.dp)) {
-        Text(text, color = color ?: c.onBackgroundVariant, fontSize = 11.sp, lineHeight = 16.sp)
+    val shape = RoundedCornerShape(14.dp)
+    val tone = color ?: c.onBackgroundVariant
+    Box(
+        Modifier.fillMaxWidth().clip(shape).background(tone.copy(alpha = if (dark) 0.15f else 0.085f))
+            .border(.75.dp, tone.copy(alpha = .16f), shape)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+    ) {
+        Text(text, color = tone, fontSize = 11.sp, lineHeight = 17.sp)
     }
 }
 
@@ -286,9 +283,7 @@ fun V4ActivityRow(act: JSONObject, dark: Boolean, showDate: Boolean, onClick: ()
         Modifier.fillMaxWidth().elasticPress(depth = .025f).clickable { onClick() }.padding(horizontal = 13.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-            V4Icon(v4ActivityIcon(cat), color, Modifier.size(19.dp))
-        }
+        PaceIconBadge(v4ActivityIcon(cat), tint = color, size = 38.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(act.optString("name", "").ifEmpty { v4CatLabel(cat) }, color = c.onBackground, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -580,7 +575,7 @@ fun V4MeScreen(
             V4SectionLabel("个人概览", right = "编辑资料", onRight = onOpenProfile, icon = V4IconKind.Profile)
             PaceFeaturePanel(backdrop, dark, onClick = onOpenProfile) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF56AEFF), Color(0xFF245BE6)))), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF52ADFF), Color(0xFF1B66E6), Color(0xFF12A4C6)))), contentAlignment = Alignment.Center) {
                         Text(profile.name.take(1).ifEmpty { "运" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -617,9 +612,7 @@ fun V4MeScreen(
             V4SectionLabel("数据同步", icon = V4IconKind.Sync)
             V4Card(dark, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        V4Icon(V4IconKind.Sync, c.primary, Modifier.size(19.dp))
-                    }
+                    PaceIconBadge(V4IconKind.Sync, size = 36.dp)
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Garmin Connect 中国区", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1206,9 +1199,7 @@ fun V4SettingsScreen(
             V4SectionLabel("数据同步", icon = V4IconKind.Sync)
             V4Card(dark, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        V4Icon(V4IconKind.Sync, c.primary, Modifier.size(19.dp))
-                    }
+                    PaceIconBadge(V4IconKind.Sync, size = 36.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Garmin Connect 中国区", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1239,9 +1230,7 @@ fun V4SettingsScreen(
             V4SectionLabel("个人资料", icon = V4IconKind.Profile)
             V4Card(dark, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        V4Icon(V4IconKind.Profile, c.primary, Modifier.size(19.dp))
-                    }
+                    PaceIconBadge(V4IconKind.Profile, size = 36.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(profile.name, color = c.onBackground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -1259,9 +1248,7 @@ fun V4SettingsScreen(
             V4SectionLabel("训练状态", icon = V4IconKind.Health)
             V4Card(dark, padding = 12.dp, onClick = onOpenTrainingStatus) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        V4Icon(V4IconKind.Health, c.primary, Modifier.size(19.dp))
-                    }
+                    PaceIconBadge(V4IconKind.Health, size = 36.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("训练状态", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1275,9 +1262,7 @@ fun V4SettingsScreen(
             V4SectionLabel("AI 接入", icon = V4IconKind.Ai)
             V4Card(dark, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        V4Icon(V4IconKind.Ai, c.primary, Modifier.size(19.dp))
-                    }
+                    PaceIconBadge(V4IconKind.Ai, size = 36.dp)
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
                         Text("DeepSeek AI 教练", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1290,20 +1275,11 @@ fun V4SettingsScreen(
         item {
             FoldSection("外观", icon = V4IconKind.Theme) {
                 V4Card(dark, padding = 12.dp) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (key, label) ->
-                            val sel = theme == key
-                            Box(
-                                Modifier.weight(1f).elasticPress().clip(RoundedCornerShape(50))
-                                    .background(if (sel) c.primary else c.surfaceContainerHigh.copy(alpha = 0.65f))
-                                    .clickable { onTheme(key) }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(label, color = if (sel) c.onPrimary else c.onBackground, fontSize = 12.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
-                            }
-                        }
-                    }
+                    PaceSegmentedChoice(
+                        options = listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色"),
+                        selected = theme,
+                        onSelect = onTheme
+                    )
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -1314,7 +1290,10 @@ fun V4SettingsScreen(
                             checked = store.data.optBoolean("realGlass", true),
                             onCheckedChange = { enabled -> store.mutate { it.put("realGlass", enabled) } },
                             colors = androidx.compose.material3.SwitchDefaults.colors(
-                                checkedTrackColor = c.primary, checkedThumbColor = c.onPrimary
+                                checkedTrackColor = c.primary, checkedThumbColor = c.onPrimary,
+                                uncheckedTrackColor = c.surfaceContainerHigh,
+                                uncheckedBorderColor = c.outline.copy(alpha = .7f),
+                                uncheckedThumbColor = c.onBackgroundVariant
                             )
                         )
                     }
@@ -1350,9 +1329,7 @@ fun V4SettingsScreen(
             V4SectionLabel("数据与备份", icon = V4IconKind.Backup)
             V4Card(dark, padding = 12.dp, onClick = onOpenData) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        V4Icon(V4IconKind.Backup, c.primary, Modifier.size(19.dp))
-                    }
+                    PaceIconBadge(V4IconKind.Backup, size = 36.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("数据备份与重置", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1401,9 +1378,7 @@ fun V4HrZonesScreen(profile: Profile, dark: Boolean, backdrop: LayerBackdrop?) {
         item {
             V4Card(dark, padding = 12.dp, modifier = Modifier.padding(bottom = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        V4Icon(V4IconKind.Zones, c.primary, Modifier.size(19.dp))
-                    }
+                    PaceIconBadge(V4IconKind.Zones, size = 36.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("阈值心率 LTHR ${profile.lthr} bpm", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

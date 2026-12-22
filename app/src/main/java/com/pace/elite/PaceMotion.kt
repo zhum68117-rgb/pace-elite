@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -163,49 +164,62 @@ internal fun Modifier.paceGlass(
     val enabled = LocalRealGlass.current && source != null
     val style = remember(dark) {
         val base = GlassDefaults.style(dark)
-        base.copy(refract = GlassRefract(1.43f), edge = base.edge.copy(width = 15f, thickness = 16f))
+        base.copy(refract = GlassRefract(1.46f), edge = base.edge.copy(width = 18f, thickness = 20f))
     }
     val material = remember(dark, floating) {
         GlassMaterial(
-            blurRadius = if (floating) 19.dp else 12.dp,
+            blurRadius = if (floating) 22.dp else 14.dp,
             first = GlassColorLayer(
-                if (dark) Color(0xFF0B172D).copy(alpha = if (floating) .71f else .36f)
-                else Color.White.copy(alpha = if (floating) .64f else .32f),
+                if (dark) Color(0xFF0A1930).copy(alpha = if (floating) .76f else .42f)
+                else Color.White.copy(alpha = if (floating) .72f else .40f),
                 GlassColorBlendMode.SrcOver
             )
         )
     }
-    val fallback = Modifier.clip(shape).background(if (dark) Color(0xFF142238) else Color(0xFFF2F7FF))
+    val fallback = Modifier.clip(shape).background(if (dark) Color(0xFF12243E) else Color(0xFFF3F8FF))
     val surface = if (enabled) glassPanel(
         backdrop = source, shape = shape, style = style, material = material, shading = true,
         shadow = if (floating) GlassShadows.Regular else null, fallback = fallback
     ) else then(fallback)
-    return surface.clip(shape).border(.45.dp, paceEdge(dark), shape)
+    return surface.clip(shape).border(.65.dp, paceEdge(dark), shape)
 }
 
 internal fun paceEdge(dark: Boolean): Brush = if (dark)
-    Brush.linearGradient(listOf(Color(0x46D1E8FF), Color(0x1538678F), Color(0x23488DBF), Color(0x36C2E7FF)))
-else Brush.linearGradient(listOf(Color.White, Color(0x91FFFFFF), Color(0x3E86A7C7), Color(0xBBFFFFFF)))
+    Brush.linearGradient(listOf(Color(0x70D9ECFF), Color(0x263C6B96), Color(0x304B8FC0), Color(0x58C7E9FF)))
+else Brush.linearGradient(listOf(Color.White, Color(0xD9FFFFFF), Color(0x6688A9CA), Color(0xE6FFFFFF)))
 
-/** Light surfaces for repeated list items. Only the prominent panels and chrome need live backdrop sampling. */
+/** Soft luminous surfaces for repeated list items. Only prominent panels sample the live backdrop. */
 internal fun Modifier.paceSurface(dark: Boolean, radius: Dp): Modifier {
     val shape = RoundedCornerShape(radius)
-    val fill = if (dark) listOf(Color(0xE01B2B42), Color(0xD8111C2F)) else listOf(Color(0xF2FFFFFF), Color(0xCFF7FBFF))
-    return clip(shape).background(Brush.linearGradient(fill)).border(.45.dp, paceEdge(dark), shape)
+    val fill = if (dark) listOf(Color(0xF01C304D), Color(0xE6112037))
+    else listOf(Color(0xFAFFFFFF), Color(0xEBF4F9FF))
+    val shadowModifier = Modifier.shadow(
+        if (dark) 12.dp else 15.dp, shape, clip = false,
+        ambientColor = Color.Black.copy(alpha = if (dark) .20f else .07f),
+        spotColor = if (dark) PaceVisual.Blue.copy(alpha = .16f) else PaceVisual.Blue.copy(alpha = .12f)
+    )
+    return shadowModifier.clip(shape).background(Brush.linearGradient(fill)).border(.8.dp, paceEdge(dark), shape)
 }
 
 internal fun Modifier.paceAction(primary: Boolean, enabled: Boolean, dark: Boolean): Modifier {
     val shape = RoundedCornerShape(50)
     val fill = when {
-        !enabled -> if (dark) listOf(Color(0xFF253346), Color(0xFF29354B)) else listOf(Color(0xFFD9E4F4), Color(0xFFD4E1F4))
-        primary && dark -> listOf(Color(0xFFB7D9FF), Color(0xFF8FB8FF))
-        primary -> listOf(Color(0xFF2475FA), Color(0xFF0B57D0), Color(0xFF154FC7))
-        dark -> listOf(Color(0x32B7D4FF), Color(0x1C86AEF2))
-        else -> listOf(Color(0xA5E2EEFF), Color(0xA9D9E7FC))
+        !enabled -> if (dark) listOf(Color(0xFF263750), Color(0xFF2B3B55)) else listOf(Color(0xFFDDE7F5), Color(0xFFD5E1F2))
+        primary && dark -> listOf(Color(0xFFCAE6FF), Color(0xFF97C0FF))
+        primary -> listOf(Color(0xFF4698FF), Color(0xFF1766E8), Color(0xFF0EA6CB))
+        dark -> listOf(Color(0xFF2E4262), Color(0xFF1D304D))
+        else -> listOf(Color(0xFFF0F6FF), Color(0xFFDEEDFF))
     }
-    return elasticPress(enabled, .055f).clip(shape).background(Brush.linearGradient(fill))
-        .border(.75.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) .19f else .56f),
-            Color(0x120B57D0))), shape)
+    val shadowModifier = if (enabled) {
+        Modifier.shadow(
+            if (primary) 11.dp else 5.dp, shape, clip = false,
+            ambientColor = (if (primary) PaceVisual.Blue else Color.Black).copy(alpha = if (primary && !dark) .28f else .14f),
+            spotColor = (if (primary) PaceVisual.Blue else Color.Black).copy(alpha = if (primary && !dark) .42f else .18f)
+        )
+    } else Modifier
+    return shadowModifier.elasticPress(enabled, .055f).clip(shape).background(Brush.linearGradient(fill))
+        .border(.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) .26f else .64f),
+            Color.White.copy(alpha = if (dark) .03f else .12f))), shape)
 }
 
 @Composable
@@ -214,27 +228,43 @@ internal fun PaceFeaturePanel(
     padding: Dp = 17.dp, onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val accent = if (dark) Color(0xFF7DCBFF) else Color(0xFF2679E8)
-    val base = if (dark) Color(0xFF142740) else Color.White
+    val accent = if (dark) Color(0xFF8FD5FF) else Color(0xFF2478F4)
+    val base = if (dark) Color(0xFF10243E) else Color.White
+    val panelShape = RoundedCornerShape(24.dp)
     val surface = modifier.fillMaxWidth().elasticPress(onClick != null, .018f)
-        .paceGlass(source, dark, 18.dp)
-        .background(Brush.linearGradient(listOf(base.copy(alpha = .58f), base.copy(alpha = .24f))))
+        .shadow(14.dp, panelShape, clip = false,
+            ambientColor = Color.Black.copy(alpha = if (dark) .22f else .09f),
+            spotColor = PaceVisual.Blue.copy(alpha = if (dark) .20f else .13f))
+        .paceGlass(source, dark, 24.dp)
+        .background(Brush.linearGradient(listOf(
+            base.copy(alpha = if (dark) .82f else .90f),
+            base.copy(alpha = if (dark) .54f else .68f),
+            accent.copy(alpha = if (dark) .10f else .075f)
+        )))
         .drawWithCache {
-            // Nested curves echo the bends of a running track. They never encode measured data.
+            // Layered curves echo a running track and a soft aqua light bloom behind the content.
             val w = size.width
             val h = size.height
-            val paths = (0..6).map { i ->
+            val paths = (0..7).map { i ->
                 val n = i * 6.dp.toPx()
                 Path().apply {
-                    moveTo(w * .36f + n, h + 12.dp.toPx())
-                    cubicTo(w * .76f + n, h * .9f, w * .69f + n, h * .12f, w + n, -8.dp.toPx())
+                    moveTo(w * .34f + n, h + 14.dp.toPx())
+                    cubicTo(w * .76f + n, h * .92f, w * .68f + n, h * .13f, w + n, -10.dp.toPx())
                 }
             }
-            val stroke = Stroke(.95.dp.toPx())
-            val tint = Brush.linearGradient(listOf(Color.Transparent, accent.copy(alpha = if (dark) .17f else .105f)),
-                start = Offset(w * .48f, h * .62f), end = Offset(w, 0f))
-            onDrawBehind { paths.forEach { drawPath(it, tint, style = stroke) } }
+            val stroke = Stroke(1.05.dp.toPx())
+            val tint = Brush.linearGradient(listOf(accent.copy(alpha = 0f), accent.copy(alpha = if (dark) .22f else .14f)),
+                start = Offset(w * .46f, h * .66f), end = Offset(w, 0f))
+            val bloom = Brush.radialGradient(
+                listOf(PaceVisual.Aqua.copy(alpha = if (dark) .20f else .13f), Color.Transparent),
+                center = Offset(w * .93f, h * .02f), radius = w * .72f
+            )
+            onDrawBehind {
+                drawCircle(bloom, radius = w * .72f, center = Offset(w * .93f, h * .02f))
+                paths.forEach { drawPath(it, tint, style = stroke) }
+            }
         }
+        .border(.65.dp, paceEdge(dark), panelShape)
     Column(
         surface.then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(padding),
         content = content
@@ -243,7 +273,7 @@ internal fun PaceFeaturePanel(
 
 @Composable
 internal fun Modifier.flatHeader(source: LayerBackdrop?, dark: Boolean): Modifier {
-    val tint = if (dark) Color(0xFF101B2E) else Color(0xFFF1F6FC)
+    val tint = if (dark) Color(0xFF0A1729) else Color(0xFFF4F8FF)
     val active = LocalRealGlass.current
     // The effect and compositor must share the ramp. A uniform blur ignores progressiveGradient.
     val ramp = ProgressiveBlur.Top.copy(curve = 1.25f)
