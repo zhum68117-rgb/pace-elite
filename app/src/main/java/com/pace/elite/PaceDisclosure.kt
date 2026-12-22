@@ -5,6 +5,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -72,11 +73,13 @@ internal fun PaceReveal(open: Boolean, retainDraft: Boolean = false, content: @C
 internal fun FoldIndicator(open: Boolean) {
     val c = MiuixTheme.colorScheme
     val angle = animateFloatAsState(if (open) 180f else 0f, spring(.54f, 520f), label = "Fold chevron")
-    Box(Modifier.size(24.dp).pacePop(open, .075f).clip(CircleShape).background(c.primary.copy(alpha = .10f)),
+    Box(Modifier.size(24.dp).pacePop(open, .06f).clip(CircleShape)
+        .background(c.surfaceContainerHigh.copy(alpha = .62f))
+        .border(.65.dp, c.outline.copy(alpha = .50f), CircleShape),
         contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(12.dp).graphicsLayer { rotationZ = angle.value }) {
             val middle = Offset(size.width * .5f, size.height * .68f)
-            for (x in listOf(.12f, .88f)) drawLine(c.primary, Offset(size.width * x, size.height * .32f),
+            for (x in listOf(.12f, .88f)) drawLine(c.onBackgroundVariant, Offset(size.width * x, size.height * .32f),
                 middle, 1.7.dp.toPx(), StrokeCap.Round)
         }
     }

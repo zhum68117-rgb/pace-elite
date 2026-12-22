@@ -192,8 +192,8 @@ private fun V4RangeChips(selected: Int, onSelect: (Int) -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             Modifier.matchParentSize().padding(vertical = 6.dp).clip(CircleShape)
-                .background(c.surfaceContainerHigh.copy(alpha = 0.46f))
-                .border(.75.dp, c.outline.copy(alpha = 0.50f), CircleShape)
+                .background(c.surfaceContainerHigh.copy(alpha = 0.38f))
+                .border(.7.dp, c.outline.copy(alpha = 0.48f), CircleShape)
                 .drawBehind {
                     val segmentWidth = size.width / ranges.size
                     val position = indicator.value.coerceIn(0f, ranges.lastIndex.toFloat())
@@ -202,7 +202,7 @@ private fun V4RangeChips(selected: Int, onSelect: (Int) -> Unit) {
                     val inset = 3.dp.toPx()
                     val pillHeight = size.height - 2 * inset
                     drawRoundRect(
-                        brush = Brush.horizontalGradient(listOf(c.primary, PaceVisual.Aqua)),
+                        color = c.primary,
                         topLeft = Offset(segment * segmentWidth + inset - stretch, inset),
                         size = Size((segmentWidth - 2 * inset + 2 * stretch).coerceAtLeast(0f), pillHeight),
                         cornerRadius = CornerRadius(pillHeight / 2)
@@ -249,8 +249,8 @@ private fun V4StatusLine(text: String, dark: Boolean, color: Color? = null) {
     val shape = RoundedCornerShape(14.dp)
     val tone = color ?: c.onBackgroundVariant
     Box(
-        Modifier.fillMaxWidth().clip(shape).background(tone.copy(alpha = if (dark) 0.15f else 0.085f))
-            .border(.75.dp, tone.copy(alpha = .16f), shape)
+        Modifier.fillMaxWidth().clip(shape).background(tone.copy(alpha = if (dark) 0.11f else 0.065f))
+            .border(.7.dp, tone.copy(alpha = .12f), shape)
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
         Text(text, color = tone, fontSize = 11.sp, lineHeight = 17.sp)
@@ -575,7 +575,7 @@ fun V4MeScreen(
             V4SectionLabel("个人概览", right = "编辑资料", onRight = onOpenProfile, icon = V4IconKind.Profile)
             PaceFeaturePanel(backdrop, dark, onClick = onOpenProfile) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF52ADFF), Color(0xFF1B66E6), Color(0xFF12A4C6)))), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF4A79ED), Color(0xFF2B58D6)))), contentAlignment = Alignment.Center) {
                         Text(profile.name.take(1).ifEmpty { "运" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -1532,32 +1532,8 @@ fun V4HealthScreen(
 
     Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 64.dp)) {
         Column(Modifier.fillMaxWidth()) {
-            AnimatedContent(
-                targetState = detailKey != null,
-                modifier = Modifier.fillMaxWidth().clipToBounds(),
-                transitionSpec = {
-                    val sign = if (targetState) 1 else -1
-                    (slideInHorizontally(slide) { it * sign } togetherWith
-                        slideOutHorizontally(slide) { -it * sign }).using(null)
-                },
-                label = "healthDetailHeading"
-            ) { showingDetail ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                    if (showingDetail) {
-                        Text(
-                            "‹ 全部指标",
-                            color = c.primary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clip(CircleShape).elasticPress()
-                                .clickable(role = Role.Button) { onDetailChange(null) }
-                                .padding(horizontal = 4.dp, vertical = 12.dp)
-                        )
-                    } else {
-                        V4SectionLabel("健康数据", icon = V4IconKind.Health)
-                    }
-                }
-            }
+            if (detailKey == null) V4SectionLabel("健康数据", icon = V4IconKind.Health)
+            else Spacer(Modifier.height(4.dp))
             V4RangeChips(rangeDays) { rangeDays = it }
         }
         AnimatedContent(
@@ -1720,6 +1696,15 @@ fun V4HealthScreen(
                                             Spacer(Modifier.height(4.dp))
                                             Text("切换到 7 天查看趋势曲线", color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         }
+                                    }
+                                } else if (valid.isEmpty()) {
+                                    Box(
+                                        Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(14.dp))
+                                            .background(c.surfaceContainerHigh.copy(alpha = .38f))
+                                            .border(.7.dp, c.outline.copy(alpha = .45f), RoundedCornerShape(14.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("暂无足够数据，继续记录后显示趋势", color = c.onBackgroundVariant, fontSize = 12.sp)
                                     }
                                 } else {
                                     V4LineChart(

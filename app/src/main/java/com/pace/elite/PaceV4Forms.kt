@@ -55,16 +55,16 @@ fun V4Field(
     val c = MiuixTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     val fill by animateColorAsState(
-        if (focused) c.surfaceContainerHigh.copy(alpha = .90f) else c.surfaceContainerHigh.copy(alpha = .54f),
+        if (focused) c.surfaceContainerHigh.copy(alpha = .76f) else c.surfaceContainerHigh.copy(alpha = .44f),
         label = "Field fill"
     )
     val line by animateColorAsState(
-        if (focused) c.primary else c.outline.copy(alpha = .72f),
+        if (focused) c.primary else c.outline.copy(alpha = .62f),
         label = "Field border"
     )
-    val lineWidth by animateDpAsState(if (focused) 1.5.dp else 1.dp, label = "Field border width")
+    val lineWidth by animateDpAsState(if (focused) 1.25.dp else 1.dp, label = "Field border width")
     Column(modifier.padding(vertical = 5.dp)) {
         Row(
             Modifier.padding(start = 2.dp, bottom = 6.dp),
@@ -78,11 +78,11 @@ fun V4Field(
             )
         }
         Box(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp)
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                 .clip(shape)
                 .background(fill)
                 .border(lineWidth, line, shape)
-                .padding(horizontal = 14.dp, vertical = 13.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             if (value.isEmpty() && placeholder.isNotEmpty()) {
@@ -368,16 +368,16 @@ fun V4OnboardingScreen(
             item {
                 PaceFeaturePanel(null, dark, padding = 18.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PaceBrandMark(Modifier.size(48.dp), 15.dp)
+                        PaceBrandMark(Modifier.size(46.dp), 14.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("PACE ELITE", color = c.primary, fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                            Text("完善个人资料", color = c.onBackground, fontSize = 25.sp,
-                                fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp,
+                            Text("PACE ELITE", color = c.onBackgroundVariant, fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold, letterSpacing = 1.8.sp)
+                            Text("完善个人资料", color = c.onBackground, fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp,
                                 modifier = Modifier.padding(top = 1.dp))
                         }
-                        V4TinyPill("仅存本机", c.primary)
+                        V4TinyPill("仅存本机", c.onBackgroundVariant)
                     }
                     Spacer(Modifier.height(11.dp))
                     Text(
@@ -389,7 +389,7 @@ fun V4OnboardingScreen(
                         Text("资料完整度", color = c.onBackgroundVariant, fontSize = 11.sp,
                             fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         Text("$completed / ${checks.size}", color = c.primary, fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold)
+                            fontWeight = FontWeight.SemiBold)
                     }
                     Spacer(Modifier.height(7.dp))
                     PaceProgressBar(completed.toFloat() / checks.size.coerceAtLeast(1), Modifier.fillMaxWidth())
@@ -463,15 +463,15 @@ fun V4OnboardingScreen(
             item {
                 if (problem != null) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                            .background(c.primary.copy(alpha = .10f))
-                            .border(.8.dp, c.primary.copy(alpha = .20f), RoundedCornerShape(16.dp))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(c.surfaceContainerHigh.copy(alpha = .55f))
+                            .border(.75.dp, c.outline.copy(alpha = .55f), RoundedCornerShape(14.dp))
                             .padding(horizontal = 12.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(c.primary))
+                        Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(c.primary))
                         Spacer(Modifier.width(9.dp))
-                        Text(problem, color = c.primary, fontSize = 12.sp, lineHeight = 18.sp)
+                        Text(problem, color = c.onBackgroundVariant, fontSize = 12.sp, lineHeight = 18.sp)
                     }
                     Spacer(Modifier.height(8.dp))
                 }

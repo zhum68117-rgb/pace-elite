@@ -40,12 +40,12 @@ internal fun PaceWeekStrip(week: PlanWeek, selection: String, store: PaceStore, 
     Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
             .background(c.surfaceContainerHigh.copy(alpha = .32f))
-            .border(.7.dp, c.outline.copy(alpha = .38f), RoundedCornerShape(20.dp))
+            .border(.7.dp, c.outline.copy(alpha = .45f), RoundedCornerShape(20.dp))
             .padding(2.dp)
     ) {
         if (index >= 0) Box(Modifier.matchParentSize()) {
-            val fill = if (dark) listOf(Color(0xFFD0E9FF), c.primary, Color(0xFF76DBF2))
-            else listOf(Color(0xFF58AEFF), c.primary, Color(0xFF14A8CF))
+            val fill = if (dark) listOf(Color(0xFFE2EBFF), c.primary, Color(0xFFC4D6FF))
+            else listOf(Color(0xFF4A79ED), c.primary, Color(0xFF2D5BD4))
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / 7)
                 .graphicsLayer {
                     translationX = size.width * position.value.coerceIn(-.12f, 6.12f) * if (layoutDirection == LayoutDirection.Ltr) 1f else -1f
@@ -108,8 +108,8 @@ internal fun PaceSportBadge(type: String?, dark: Boolean) {
     }
     val shape = RoundedCornerShape(15.dp)
     Box(Modifier.size(42.dp).clip(shape)
-        .background(Brush.linearGradient(listOf(tint.copy(alpha = .22f), tint.copy(alpha = .08f))))
-        .border(.75.dp, tint.copy(alpha = .20f), shape),
+        .background(Brush.linearGradient(listOf(tint.copy(alpha = .16f), tint.copy(alpha = .06f))))
+        .border(.7.dp, tint.copy(alpha = .16f), shape),
         contentAlignment = Alignment.Center) {
         V4Icon(icon, tint, Modifier.size(24.dp))
     }

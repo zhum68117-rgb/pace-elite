@@ -15,7 +15,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -148,35 +150,35 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         "light" -> false
         else -> systemDark
     }
-    val blue = if (dark) Color(0xFF9DC7FF) else Color(0xFF1768E8)
+    val blue = if (dark) Color(0xFFB5CCFF) else Color(0xFF2E5FDC)
     val scheme = if (dark) darkColorScheme(
         primary = blue,
-        onPrimary = Color(0xFF052B5D),
+        onPrimary = Color(0xFF10264F),
         primaryVariant = blue,
-        primaryContainer = Color(0xFF1452A4),
-        background = Color(0xFF07111F),
-        onBackground = Color(0xFFF0F5FF),
-        onBackgroundVariant = Color(0xFFA8B9D1),
-        surface = Color(0xFF0A1627),
-        surfaceContainer = Color(0xFF102036),
-        surfaceContainerHigh = Color(0xFF1A2C46),
-        onSurfaceContainerHigh = Color(0xFFE3EDFA),
-        outline = Color(0xFF2C405C),
-        dividerLine = Color(0xFF233650)
+        primaryContainer = Color(0xFF213760),
+        background = Color(0xFF0A0C10),
+        onBackground = Color(0xFFF2F4F8),
+        onBackgroundVariant = Color(0xFF9CA5B4),
+        surface = Color(0xFF0D1015),
+        surfaceContainer = Color(0xFF13171D),
+        surfaceContainerHigh = Color(0xFF1B212A),
+        onSurfaceContainerHigh = Color(0xFFE4E8F0),
+        outline = Color(0xFF2B323D),
+        dividerLine = Color(0xFF222832)
     ) else lightColorScheme(
         primary = blue,
         onPrimary = Color.White,
         primaryVariant = blue,
-        primaryContainer = Color(0xFFDDEBFF),
-        background = Color(0xFFF3F7FE),
-        onBackground = Color(0xFF111A27),
-        onBackgroundVariant = Color(0xFF5C6A7E),
-        surface = Color(0xFFF6F9FF),
+        primaryContainer = Color(0xFFE3EAFF),
+        background = Color(0xFFF4F5F7),
+        onBackground = Color(0xFF12151A),
+        onBackgroundVariant = Color(0xFF646C79),
+        surface = Color(0xFFF7F8FA),
         surfaceContainer = Color.White,
-        surfaceContainerHigh = Color(0xFFEAF1FB),
-        onSurfaceContainerHigh = Color(0xFF172335),
-        outline = Color(0xFFD4E0F0),
-        dividerLine = Color(0xFFE1EAF6)
+        surfaceContainerHigh = Color(0xFFECEFF4),
+        onSurfaceContainerHigh = Color(0xFF191D24),
+        outline = Color(0xFFDCE1E9),
+        dividerLine = Color(0xFFE5E8EE)
     )
     val view = LocalView.current
     SideEffect {
@@ -342,24 +344,30 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         }
 
         fun openHealth(metric: String) {
-            healthDetailKey = when (metric) {
+            val key = when (metric) {
                 "" -> null
                 "sleep" -> "sleepH"
                 else -> metric
             }
-            goPage("health")
+            healthDetailKey = key
+            if (key == null) {
+                goPage("health")
+            } else {
+                // Metric detail is a real stack page so Android predictive back can reveal the overview.
+                var next = stack
+                if (next.page != "health" && next.page != "healthMetric") next = next.open("health")
+                if (next.page == "health") next = next.open("healthMetric")
+                stack = next
+            }
         }
-        val inMetric = page == "health" && healthDetailKey != null
-        fun back() {
-            if (inMetric) healthDetailKey = null else goPage(null)
-        }
+        fun back() { goPage(null) }
         val route = stack.current
-        BackHandler(enabled = inMetric) { back() }
-        val navigation = rememberPageTransition(route, if (inMetric) null else stack.parent, ::back)
-        // Hold the loaded data until its exit animation finishes, including a cancelled back gesture.
+        val navigation = rememberPageTransition(route, stack.parent, ::back)
+        // Hold page data until its exit animation finishes, including a cancelled back gesture.
         LaunchedEffect(navigation.currentState, navigation.targetState, route) {
             if (navigation.currentState == route && navigation.targetState == route) {
                 if (!stack.containsPage("detail")) detailVisit = null
+                if (!stack.containsPage("healthMetric")) healthDetailKey = null
             }
         }
         val realGlass = view.isHardwareAccelerated && store.data.optBoolean("realGlass", true)
@@ -389,8 +397,20 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                                         onOpenTrainingStatus = { goPage("training") }
                                     )
                                     "health" -> V4HealthScreen(
+                                        store, dark, backdrop, null, health,
+                                        onDetailChange = { key ->
+                                            if (!key.isNullOrBlank() && stack.page == "health") {
+                                                healthDetailKey = key
+                                                goPage("healthMetric")
+                                            }
+                                        },
+                                        onOpenDaily = { dailyIso = todayIso; goPage("daily") }
+                                    )
+                                    "healthMetric" -> V4HealthScreen(
                                         store, dark, backdrop, healthDetailKey, health,
-                                        onDetailChange = { healthDetailKey = it },
+                                        onDetailChange = { key ->
+                                            if (key == null) goPage(null) else healthDetailKey = key
+                                        },
                                         onOpenDaily = { dailyIso = todayIso; goPage("daily") }
                                     )
                                     "history" -> V4HistoryScreen(activities, dark, backdrop) { openDetail(it) }
@@ -545,13 +565,13 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                         backdrop = if (realGlass) contentBackdrop else null,
                         style = GlassDefaults.style(dark),
                         material = GlassMaterials.puredThinGlass(dark),
-                        height = 64.dp,
+                        height = 62.dp,
                         selectedColor = colors.primary,
-                        unselectedColor = colors.onBackgroundVariant.copy(alpha = .92f),
-                        indicatorColor = colors.primary.copy(alpha = .17f),
-                        indicatorPressedColor = colors.primary.copy(alpha = .28f),
+                        unselectedColor = colors.onBackgroundVariant.copy(alpha = .90f),
+                        indicatorColor = colors.primary.copy(alpha = .11f),
+                        indicatorPressedColor = colors.primary.copy(alpha = .18f),
                         defaultWindowInsetsPadding = false,
-                        modifier = Modifier.padding(horizontal = 14.dp)
+                        modifier = Modifier.padding(horizontal = 18.dp)
                     )
                 }
                 AnimatedContent(
@@ -615,7 +635,7 @@ private fun PaceHeader(scene: PaceRoute, dark: Boolean, onBack: () -> Unit, onSe
     val tab = scene.tab ?: 0
     val pageTitle = when (page) {
         "settings" -> "设置"
-        "health" -> "健康状态"
+        "health", "healthMetric" -> "健康状态"
         "history" -> "训练记录"
         "detail" -> "训练详情"
         "hrzones" -> "心率区间"
@@ -631,7 +651,7 @@ private fun PaceHeader(scene: PaceRoute, dark: Boolean, onBack: () -> Unit, onSe
     if (page != null) {
         val pageIcon = when (page) {
             "settings" -> V4IconKind.Settings
-            "health" -> V4IconKind.Health
+            "health", "healthMetric" -> V4IconKind.Health
             "history" -> V4IconKind.History
             "detail" -> V4IconKind.Run
             "hrzones" -> V4IconKind.Zones
@@ -663,10 +683,10 @@ private fun PaceHeader(scene: PaceRoute, dark: Boolean, onBack: () -> Unit, onSe
 
 @Composable
 internal fun PaceBackground(modifier: Modifier, dark: Boolean, tab: Int) {
-    val drift = animateFloatAsState(tab.toFloat(), spring(.84f, 148f), label = "Palette")
-    val base = if (dark) listOf(Color(0xFF07111F), Color(0xFF0A172A), Color(0xFF061321))
-        else listOf(Color(0xFFEAF3FF), Color(0xFFF8FBFF), Color(0xFFECF8FF))
-    Canvas(modifier.background(Brush.linearGradient(base))) {
+    val drift = animateFloatAsState(tab.toFloat(), spring(.88f, 120f), label = "Palette")
+    val base = if (dark) listOf(Color(0xFF090B0F), Color(0xFF0B0E13), Color(0xFF090C10))
+        else listOf(Color(0xFFF4F5F7), Color(0xFFF8F9FB), Color(0xFFF1F3F7))
+    Canvas(modifier.background(Brush.verticalGradient(base))) {
         val w = size.width
         val h = size.height
         val t = drift.value / 3f
@@ -675,18 +695,19 @@ internal fun PaceBackground(modifier: Modifier, dark: Boolean, tab: Int) {
             val r = radius * w
             drawCircle(Brush.radialGradient(listOf(tint, tint.copy(alpha = 0f)), center, r), r, center)
         }
-        // A translucent diagonal sheen keeps the canvas airy instead of flat.
+        // Barely-there light wash for depth without saturated color blocks.
         drawRect(
             Brush.linearGradient(
-                listOf(Color.White.copy(alpha = if (dark) .065f else .48f), Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0f)),
-                start = Offset(w * .08f, 0f), end = Offset(w * .82f, h * .72f)
+                listOf(Color.White.copy(alpha = if (dark) .028f else .32f),
+                    Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0f)),
+                start = Offset(w * .06f, 0f), end = Offset(w * .82f, h * .68f)
             )
         )
-        glow(.04f + .66f * t, .00f, .96f, if (dark) Color(0xB43763E8) else Color(0xB580B4FF))
-        glow(1.02f - .24f * t, .24f, .78f, if (dark) Color(0x8A1AB8C9) else Color(0x957FD7EF))
-        glow(-.12f + .48f * t, .76f, .82f, if (dark) Color(0x6F6E59EC) else Color(0x6FB8A8FF))
-        glow(.96f, .96f, .68f, if (dark) Color(0x642C8EDD) else Color(0x74A8EDDF))
-        glow(.48f, .42f, .42f, if (dark) Color(0x332FB7B0) else Color(0x3AFFFFFF))
+        glow(.02f + .55f * t, -.05f, .98f, if (dark) Color(0x33204A9E) else Color(0x385F83F0))
+        glow(.98f - .20f * t, .22f, .74f, if (dark) Color(0x261A7E7B) else Color(0x2848A0D0))
+        glow(-.10f + .45f * t, .76f, .78f, if (dark) Color(0x1E6258C9) else Color(0x1E6D78D8))
+        glow(.96f, .96f, .64f, if (dark) Color(0x1C2A6AA8) else Color(0x1E58A8B0))
+        glow(.46f, .40f, .44f, if (dark) Color(0x16FFFFFF) else Color(0x33FFFFFF))
     }
 }
 
@@ -1407,9 +1428,25 @@ private fun Modifier.dialogPanelShape(dark: Boolean): Modifier {
 @Composable
 private fun DialogShell(dark: Boolean, onDismiss: () -> Unit, title: String, content: @Composable ColumnScope.() -> Unit) {
     val c = MiuixTheme.colorScheme
+    val backProgress by rememberPredictiveDismissProgress(onDismiss)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable { onDismiss() }, contentAlignment = Alignment.Center) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(max = 720.dp).dialogPanelShape(dark).clickable {}.verticalScroll(rememberScrollState()).padding(18.dp)) {
+        val progress = backProgress
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.42f * (1f - progress * .32f)))
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(max = 720.dp)
+                    .graphicsLayer {
+                        val p = progress.coerceIn(0f, 1f)
+                        scaleX = 1f - p * .085f
+                        scaleY = 1f - p * .085f
+                        alpha = 1f - p * .30f
+                    }
+                    .dialogPanelShape(dark).clickable {}.verticalScroll(rememberScrollState()).padding(18.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, color = c.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text("关闭", color = c.primary, fontSize = 13.sp, modifier = Modifier.clickable { onDismiss() }.padding(6.dp))
@@ -2171,11 +2208,45 @@ private fun AiDialog(store: PaceStore, dark: Boolean, backdrop: LayerBackdrop?, 
 private fun GarminLoginDialog(onDismiss: () -> Unit, onTicket: (String) -> Unit) {
     var loginError by remember { mutableStateOf<String?>(null) }
     val colors = MiuixTheme.colorScheme
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(colors.background)) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    val scope = rememberCoroutineScope()
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = true) { progress ->
+        try {
+            progress.collect { event -> backProgress = event.progress.coerceIn(0f, 1f) }
+            animate(backProgress, 1f, animationSpec = tween(110)) { value, _ -> backProgress = value }
+            onDismiss()
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            scope.launch {
+                animate(backProgress, 0f, animationSpec = spring(dampingRatio = .86f, stiffness = 420f)) { value, _ ->
+                    backProgress = value
+                }
+            }
+        }
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                val p = backProgress.coerceIn(0f, 1f)
+                scaleX = 1f - p * .045f
+                scaleY = 1f - p * .045f
+                translationX = p * size.width * .22f
+                shape = RoundedCornerShape((p * 26f).dp)
+                clip = true
+                shadowElevation = p * 14.dp.toPx()
+            }
+            .background(colors.background)
+    ) {
+        // Block touches that land on blank areas so the page underneath cannot react.
+        Box(Modifier.matchParentSize().pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) awaitPointerEvent().changes.forEach { it.consume() }
+            }
+        })
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("连接佳明中国区账号", color = colors.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("关闭", color = colors.primary, fontSize = 14.sp, modifier = Modifier.clickable { onDismiss() }.padding(6.dp))
+                Text("关闭", color = colors.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.elasticPress().clip(CircleShape).clickable { onDismiss() }.padding(horizontal = 10.dp, vertical = 8.dp))
             }
             if (loginError != null) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

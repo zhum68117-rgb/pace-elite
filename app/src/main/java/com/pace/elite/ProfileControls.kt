@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,8 +38,8 @@ internal fun WeekChoiceRow(title: String, active: Set<Int>, available: Set<Int>,
     val trackShape = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth().clip(trackShape)
-            .background(c.surfaceContainerHigh.copy(alpha = .42f))
-            .border(.75.dp, c.outline.copy(alpha = .48f), trackShape)
+            .background(c.surfaceContainerHigh.copy(alpha = .36f))
+            .border(.7.dp, c.outline.copy(alpha = .48f), trackShape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -48,8 +49,8 @@ internal fun WeekChoiceRow(title: String, active: Set<Int>, available: Set<Int>,
             val bg by animateColorAsState(
                 when {
                     on -> c.primary
-                    enabled -> c.surfaceContainerHigh.copy(alpha = .70f)
-                    else -> c.onBackground.copy(alpha = .035f)
+                    enabled -> Color.Transparent
+                    else -> c.onBackground.copy(alpha = .03f)
                 },
                 label = "Weekday fill"
             )
@@ -61,7 +62,7 @@ internal fun WeekChoiceRow(title: String, active: Set<Int>, available: Set<Int>,
                     .toggleable(value = on, enabled = enabled, role = Role.Button) { select(i) },
                 contentAlignment = Alignment.Center
             ) {
-                Text(label, color = if (on) c.onPrimary else c.onBackground.copy(alpha = if (enabled) .92f else .30f),
+                Text(label, color = if (on) c.onPrimary else c.onBackground.copy(alpha = if (enabled) .86f else .28f),
                     fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
             }
         }
