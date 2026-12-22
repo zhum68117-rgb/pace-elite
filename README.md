@@ -21,6 +21,13 @@
 - 修复：睡眠时长 / 睡眠分数不再被旧的手动标记锁住，佳明有数据时跟随佳明更新。
 - 测试：187 项 JVM 单元测试全部通过。
 
+
+## 下载安装包
+
+- 最新 APK：[`dist/PaceElite-v3.10.0.apk`](dist/PaceElite-v3.10.0.apk)（45.5 MB，debug 签名）
+- SHA-256：`352e66e374fb4af41be618b04d3d036875b59a0f1ddbd57b4aa8661e9840c35e`
+- 也可以在 [Releases](../../releases) 里下载
+
 ## 构建
 
 需要 JDK 17、Android SDK（platform `android-37.2`、build-tools `37.0.0`、platform-tools）、Gradle 9.9.4。
