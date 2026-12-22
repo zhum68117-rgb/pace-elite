@@ -12,8 +12,8 @@ android {
         applicationId = "com.pace.elite"
         minSdk = 33
         targetSdk = 36
-        versionCode = 52
-        versionName = "3.11.0"
+        versionCode = 53
+        versionName = "3.11.1"
         manifestPlaceholders["paceLabel"] = "Pace Elite"
     }
     buildTypes {

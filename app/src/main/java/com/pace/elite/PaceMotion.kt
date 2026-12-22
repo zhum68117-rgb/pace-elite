@@ -193,7 +193,7 @@ internal fun Modifier.paceSurface(dark: Boolean, radius: Dp): Modifier {
     val shape = RoundedCornerShape(radius)
     val fill = if (dark) listOf(Color(0xF01C304D), Color(0xE6112037))
     else listOf(Color(0xFAFFFFFF), Color(0xEBF4F9FF))
-    val shadowModifier = Modifier.shadow(
+    val shadowModifier = this.shadow(
         if (dark) 12.dp else 15.dp, shape, clip = false,
         ambientColor = Color.Black.copy(alpha = if (dark) .20f else .07f),
         spotColor = if (dark) PaceVisual.Blue.copy(alpha = .16f) else PaceVisual.Blue.copy(alpha = .12f)
@@ -211,12 +211,12 @@ internal fun Modifier.paceAction(primary: Boolean, enabled: Boolean, dark: Boole
         else -> listOf(Color(0xFFF0F6FF), Color(0xFFDEEDFF))
     }
     val shadowModifier = if (enabled) {
-        Modifier.shadow(
+        this.shadow(
             if (primary) 11.dp else 5.dp, shape, clip = false,
             ambientColor = (if (primary) PaceVisual.Blue else Color.Black).copy(alpha = if (primary && !dark) .28f else .14f),
             spotColor = (if (primary) PaceVisual.Blue else Color.Black).copy(alpha = if (primary && !dark) .42f else .18f)
         )
-    } else Modifier
+    } else this
     return shadowModifier.elasticPress(enabled, .055f).clip(shape).background(Brush.linearGradient(fill))
         .border(.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) .26f else .64f),
             Color.White.copy(alpha = if (dark) .03f else .12f))), shape)

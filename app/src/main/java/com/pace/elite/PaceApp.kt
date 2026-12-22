@@ -1401,7 +1401,7 @@ private fun Modifier.dialogPanelShape(dark: Boolean): Modifier {
         if (dark) listOf(Color(0xFF202A38), Color(0xFF121923))
         else listOf(Color(0xFFFEFFFF), Color(0xFFF1F6FD))
     )
-    return Modifier.clip(shape).background(bg).border(1.dp, if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.9f), shape)
+    return this.clip(shape).background(bg).border(1.dp, if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.9f), shape)
 }
 
 @Composable
