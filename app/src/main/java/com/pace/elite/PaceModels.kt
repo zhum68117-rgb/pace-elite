@@ -901,6 +901,7 @@ class PaceStore(context: Context) {
             val mergedActs = JSONArray()
             actMap.values.sortedByDescending { it.optString("start", "") }.forEach { mergedActs.put(it) }
             garmin.put("activities", mergedActs)
+            if (result.optBoolean("activityHistoryComplete", false)) garmin.put("historyComplete", true)
             val hmap = LinkedHashMap<String, JSONObject>()
             val old = garmin.optJSONArray("health") ?: JSONArray()
             for (i in 0 until old.length()) {
@@ -955,6 +956,7 @@ class PaceStore(context: Context) {
             put("connected", false)
             put("account", "")
             put("error", "")
+            put("historyComplete", false)
         } }
     }
 }

@@ -112,9 +112,14 @@ fun V4AppBar(
         if (brand) {
             PaceBrandMark(Modifier.size(36.dp), 9.dp)
             Spacer(Modifier.width(12.dp))
-        } else if (icon != null && onBack == null) {
-            V4Icon(icon, c.onBackground, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
+            val dot = paceDotFor(icon)
+            if (dot != null) {
+                PaceDotIcon(dot, c.onBackground, Modifier.size(24.dp))
+            } else {
+                V4Icon(icon, c.onBackground, Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(9.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -138,7 +143,7 @@ fun V4AppBar(
         }
         if (onSettings != null) {
             HeaderAction(onSettings, "设置") {
-                V4Icon(V4IconKind.Settings, c.onBackground, Modifier.size(20.dp))
+                PaceDotIcon(PaceDotGlyph.Gear, c.onBackground, Modifier.size(22.dp))
             }
         }
     }
@@ -159,21 +164,25 @@ fun V4SectionLabel(text: String, right: String? = null, onRight: (() -> Unit)? =
     val c = MiuixTheme.colorScheme
     val dark = c.onBackground.luminance() > 0.5f
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 28.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
             val dot = paceDotFor(icon)
             if (dot != null) {
-                PaceDotIcon(dot, c.onBackgroundVariant, Modifier.size(20.dp))
+                PaceDotIcon(dot, c.onBackground, Modifier.size(24.dp))
             } else {
-                V4Icon(icon, c.onBackgroundVariant, Modifier.size(15.dp))
+                V4Icon(icon, c.onBackground, Modifier.size(20.dp))
             }
         } else {
-            PaceGlyphDots(Modifier.size(9.dp), tint = c.onBackgroundVariant)
+            PaceGlyphDots(Modifier.size(12.dp), tint = c.onBackgroundVariant)
         }
-        Spacer(Modifier.width(8.dp))
-        Text(text.uppercase(), color = c.onBackgroundVariant, style = PaceT.LabelBold, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text.uppercase(), color = c.onBackground,
+            style = PaceT.BodySmall.copy(fontSize = 15.sp), fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
         if (!right.isNullOrEmpty()) {
             Text(
                 right.uppercase(), color = if (onRight != null) c.onBackground else c.onBackgroundVariant,
@@ -604,7 +613,8 @@ fun V4HealthRing(key: String, value: Double?, range: Pair<Float, Float>, color: 
     val dark = MiuixTheme.colorScheme.onBackground.luminance() > 0.5f
     val dot = when (key) {
         "rhr" -> PaceDotGlyph.Heart
-        "hrv", "stress" -> PaceDotGlyph.Bolt
+        "hrv" -> PaceDotGlyph.HrvWave
+        "stress" -> PaceDotGlyph.Bolt
         "sleepH" -> PaceDotGlyph.Moon
         else -> PaceDotGlyph.Star
     }

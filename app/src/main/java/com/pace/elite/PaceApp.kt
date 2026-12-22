@@ -246,10 +246,13 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
             scope.launch {
                 try {
                     val owner = store.garminOwner()
-                    val lastSync = store.data.optJSONObject("garmin")?.optString("lastSync", "") ?: ""
+                    val storedGarmin = store.data.optJSONObject("garmin")
+                    val lastSync = storedGarmin?.optString("lastSync", "") ?: ""
+                    // One full-history backfill fills older records that the old 200-activity cap skipped.
+                    val needFullHistory = storedGarmin?.optBoolean("historyComplete", false) != true
                     val result = withContext(Dispatchers.IO) {
                         if (fromPredictions) garmin.refreshPredictions()
-                        else garmin.performGarminSync(60, lastSync, includeProfile)
+                        else garmin.performGarminSync(60, lastSync, includeProfile, needFullHistory)
                     }
                     if (owner != store.garminOwner() || store.data.optJSONObject("garmin")?.optBoolean("connected") != true) {
                         showToast("佳明连接已更改，未合并此次结果")
@@ -629,7 +632,7 @@ private fun PaceHeader(scene: PaceRoute, dark: Boolean, onBack: () -> Unit, onSe
             "profile" -> V4IconKind.Profile
             "template" -> V4IconKind.Template
             "ai" -> V4IconKind.Ai
-            "training" -> V4IconKind.Health
+            "training" -> V4IconKind.TrainingLoad
             "data" -> V4IconKind.Backup
             "daily" -> V4IconKind.Calendar
             "override" -> V4IconKind.Calendar
@@ -1011,8 +1014,10 @@ private fun TrainingLink(title: String, icon: V4IconKind, modifier: Modifier, en
     Row(modifier.heightIn(min = 42.dp).elasticPress(enabled).clip(RoundedCornerShape(12.dp))
         .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = action),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        V4Icon(icon, color, Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
+        val dot = paceDotFor(icon)
+        if (dot != null) PaceDotIcon(dot, color, Modifier.size(19.dp))
+        else V4Icon(icon, color, Modifier.size(16.dp))
+        Spacer(Modifier.width(7.dp))
         Text(title, color = color, fontWeight = FontWeight.Medium, fontSize = 13.sp)
     }
 }

@@ -1257,8 +1257,8 @@ public class GarminService {
         Set<String> ids = new HashSet<>();
         int pageSize = incremental ? 50 : 100;
         String filter = incremental ? "&startDate=" + since + "&endDate=" + today : "";
-        // Keep the original initial import (latest 200); never silently truncate a subsequent delta.
-        for (int page = 0; page < (incremental ? 40 : 2); page++) {
+        // Initial / backfill sync walks the complete activity history; deltas keep their bounded window.
+        for (int page = 0; page < (incremental ? 40 : 500); page++) {
             String body = apiGet("/activitylist-service/activities/search/activities?start="
                     + (page * pageSize) + "&limit=" + pageSize + filter);
             if (body == null) return activities; // HTTP 204
@@ -1424,6 +1424,10 @@ public class GarminService {
     }
 
     public JSONObject performGarminSync(int days, String lastSync, boolean includeThreshold) throws Exception {
+        return performGarminSync(days, lastSync, includeThreshold, false);
+    }
+
+    public JSONObject performGarminSync(int days, String lastSync, boolean includeThreshold, boolean forceFullHistory) throws Exception {
         String session = prefs.getString("oauth1Token", "");
         checkSession(session);
         JSONObject out = new JSONObject();
@@ -1433,9 +1437,10 @@ public class GarminService {
         String syncedAt = now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT));
         LocalDate fullStart = today.minusDays(Math.max(1, days) - 1L);
         LocalDate previous = previousSyncDate(lastSync, today, zone);
-        boolean incremental = previous != null && !previous.isBefore(fullStart);
+        boolean incremental = !forceFullHistory && previous != null && !previous.isBefore(fullStart);
         LocalDate start = incremental ? previous : fullStart;
         out.put("incremental", incremental);
+        out.put("activityHistoryComplete", !incremental);
         SyncRequests requests = new SyncRequests();
         String account = prefs.getString("account", "");
         String identity = prefs.getString("cacheAccount", account);

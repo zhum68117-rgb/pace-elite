@@ -211,6 +211,22 @@ public class GarminServiceTest {
         assertEquals(1, calls.stream().filter(call -> call.endsWith("/hrv-service/hrv/" + today)).count());
     }
 
+    @Test public void initialSyncFetchesCompleteActivityHistoryBeyondTwoHundred() throws Exception {
+        GarminService service = signedIn((method, path, body) -> {
+            if (!path.startsWith("/activitylist-")) return response(204, "");
+            assertFalse(path.contains("startDate="));
+            int start = Integer.parseInt(path.replaceAll(".*[?&]start=(\\d+).*", "$1"));
+            int limit = Integer.parseInt(path.replaceAll(".*[?&]limit=(\\d+).*", "$1"));
+            JSONArray rows = new JSONArray();
+            for (int i = start; i < Math.min(245, start + limit); i++) rows.put(activity(10_000 + i));
+            return response(200, rows.toString());
+        });
+        JSONObject result = service.performGarminSync(60);
+        assertEquals(245, result.getJSONArray("activities").length());
+        assertFalse(result.getBoolean("incremental"));
+        assertTrue(result.getBoolean("activityHistoryComplete"));
+    }
+
     @Test public void repeatedActivityPageStopsWithoutAdvancingCursor() throws Exception {
         JSONArray rows = new JSONArray();
         for (int i = 1; i <= 50; i++) rows.put(activity(i));

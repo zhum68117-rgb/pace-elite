@@ -69,7 +69,7 @@ internal fun PaceBrandMark(modifier: Modifier = Modifier, radius: Dp = 12.dp) {
     )
 }
 
-/** Bare monochrome glyph, no decorative tile. */
+/** Bare monochrome glyph, no decorative tile. Prefers the 16×16 dot-matrix set. */
 @Composable
 internal fun PaceIconBadge(
     icon: V4IconKind,
@@ -78,7 +78,12 @@ internal fun PaceIconBadge(
     size: Dp = 36.dp
 ) {
     val c = MiuixTheme.colorScheme
-    V4Icon(icon, tint ?: c.onBackground, modifier.size(size * .68f), strokeWidth = 1.5f)
+    val dot = paceDotFor(icon)
+    if (dot != null) {
+        PaceDotIcon(dot, tint ?: c.onBackground, modifier.size(size * .62f))
+    } else {
+        V4Icon(icon, tint ?: c.onBackground, modifier.size(size * .68f), strokeWidth = 1.5f)
+    }
 }
 
 /** Nothing chip: 1px border-visible outline, no fill; active = display text + display border. */

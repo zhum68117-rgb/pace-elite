@@ -108,19 +108,19 @@ internal fun PaceWeekStrip(week: PlanWeek, selection: String, store: PaceStore, 
     }
 }
 
-/** Nothing hardware tile: small radius, monochrome stroke glyph, hairline outline. */
+/** Nothing dot-matrix sport tile: monochrome 16×16 glyph, hairline outline. */
 @Composable
 internal fun PaceSportBadge(type: String?, dark: Boolean) {
     val c = MiuixTheme.colorScheme
-    val icon = when (type) {
-        "rest" -> V4IconKind.Moon
-        "rehab" -> V4IconKind.Yoga
-        "test" -> V4IconKind.Walk
-        else -> v4ActivityIcon(type.orEmpty())
+    val dot = when (type) {
+        "rest" -> PaceDotGlyph.Moon
+        "rehab" -> PaceDotGlyph.Yoga
+        "test" -> PaceDotGlyph.Walk
+        else -> v4ActivityDot(type.orEmpty())
     }
     val shape = RoundedCornerShape(8.dp)
-    Box(Modifier.size(42.dp).clip(shape).background(PaceN.raised(dark)).border(1.dp, c.outline, shape),
+    Box(Modifier.size(44.dp).clip(shape).background(PaceN.raised(dark)).border(1.dp, c.outline, shape),
         contentAlignment = Alignment.Center) {
-        V4Icon(icon, c.onBackground, Modifier.size(23.dp), strokeWidth = 1.5f)
+        PaceDotIcon(dot, c.onBackground, Modifier.size(24.dp))
     }
 }

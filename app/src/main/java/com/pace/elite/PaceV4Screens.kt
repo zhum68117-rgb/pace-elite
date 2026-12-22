@@ -249,12 +249,11 @@ fun V4InfoRow(label: String, value: String, onClick: (() -> Unit)? = null, trail
 fun V4ActivityRow(act: JSONObject, dark: Boolean, showDate: Boolean, onClick: () -> Unit) {
     val c = MiuixTheme.colorScheme
     val cat = v4ActivityCat(act)
-    val color = v4CatColor(cat, dark)
     Row(
         Modifier.fillMaxWidth().elasticPress(depth = .025f).clickable { onClick() }.padding(horizontal = 13.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PaceIconBadge(v4ActivityIcon(cat), tint = color, size = 38.dp)
+        PaceSportBadge(cat, dark)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(act.optString("name", "").ifEmpty { v4CatLabel(cat) }, color = c.onBackground, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -340,27 +339,37 @@ fun V4HomeScreen(
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                V4StatusPill(status, if (status == "green") "绿灯 · 恢复正常" else null)
+                            val shortPill = when (status) {
+                                "green" -> "绿灯"
+                                "amber" -> "黄灯"
+                                "red" -> "红灯"
+                                else -> "未评估"
+                            }
+                            V4StatusPill(status, shortPill)
+                            Spacer(Modifier.height(5.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                                Text(when (status) {
+                                    "red" -> if (today.isRestDay) "今天好好休息" else "优先恢复"
+                                    "amber" -> "调整今天的节奏"
+                                    "green" -> if (today.isNotice) "恢复指标正常" else if (today.isRestDay) "今天是休息日" else "恢复正常"
+                                    else -> "今天感觉如何？"
+                                }, color = if (status == "red") PaceN.accentText(dark) else c.onBackground,
+                                    style = PaceT.Subheading.copy(fontSize = 20.sp, lineHeight = 25.sp),
+                                    fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                 if (score != null) {
-                                    Spacer(Modifier.weight(1f))
-                                    Text(
-                                        score.toString(),
-                                        color = if (status == "red") PaceN.accentText(dark) else PaceN.display(dark),
-                                        style = PaceT.DisplaySmall, maxLines = 1
-                                    )
-                                    Spacer(Modifier.width(2.dp))
-                                    Text("分", color = c.onBackgroundVariant, style = PaceT.Micro)
+                                    Spacer(Modifier.width(10.dp))
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        Text(
+                                            score.toString(),
+                                            color = if (status == "red") PaceN.accentText(dark) else PaceN.display(dark),
+                                            style = PaceT.DisplaySmall.copy(fontSize = 36.sp, lineHeight = 36.sp), maxLines = 1
+                                        )
+                                        Spacer(Modifier.width(2.dp))
+                                        Text("分", color = c.onBackgroundVariant, style = PaceT.Micro,
+                                            modifier = Modifier.padding(bottom = 3.dp))
+                                    }
                                 }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(when (status) {
-                                "red" -> if (today.isRestDay) "今天好好休息" else "优先恢复"
-                                "amber" -> "调整今天的节奏"
-                                "green" -> if (today.isNotice) "恢复指标正常" else if (today.isRestDay) "今天是休息日" else "恢复正常"
-                                else -> "今天感觉如何？"
-                            }, color = if (status == "red") PaceN.accentText(dark) else c.onBackground,
-                                style = PaceT.Subheading.copy(fontSize = 20.sp), fontWeight = FontWeight.Medium)
                             Spacer(Modifier.height(4.dp))
                             Text(when {
                                 evToday == null -> "同步佳明或记录 HRV、静息心率。"
@@ -979,7 +988,7 @@ fun V4TrainingStatusScreen(
             }
         }
         item {
-            FoldSection("每日训练负荷", right = "查看记录", onRight = onOpenHistory, icon = V4IconKind.History) {
+            FoldSection("每日训练负荷", right = "查看记录", onRight = onOpenHistory, icon = V4IconKind.Trend) {
                 V4Card(dark, padding = 14.dp) {
                     DailyLoadChart(activities, dark)
                 }
@@ -1052,6 +1061,14 @@ fun V4CoachScreen(
                             if (coachDesc.isNotBlank()) Text(coachDesc, color = c.onBackgroundVariant,
                                 style = PaceT.Caption, modifier = Modifier.padding(top = 3.dp))
                         }
+                        if (status == "red" || status == "amber") {
+                            PaceDotIcon(
+                                PaceDotGlyph.Alert,
+                                if (status == "red") PaceN.accentText(dark) else PaceN.Warning,
+                                Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
                         V4StatusPill(status, if (status == "green") "绿灯 · 恢复正常" else null)
                     }
                     Spacer(Modifier.height(6.dp))
@@ -1065,8 +1082,10 @@ fun V4CoachScreen(
                             val manual = rec?.optJSONObject("_manual")?.optBoolean(key) == true
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    V4Icon(if (isHrv) V4IconKind.Hrv else V4IconKind.Heart,
-                                        healthColor(key, dark), Modifier.size(14.dp))
+                                    PaceDotIcon(
+                                        if (isHrv) PaceDotGlyph.HrvWave else PaceDotGlyph.Heart,
+                                        healthColor(key, dark), Modifier.size(16.dp)
+                                    )
                                     Spacer(Modifier.width(4.dp))
                                     Text(if (isHrv) "HRV" else "静息心率", color = c.onBackgroundVariant, fontSize = 11.sp)
                                     if (manual) Text(" · 手填", fontSize = 10.sp, color = c.primary)
@@ -1120,7 +1139,7 @@ fun V4CoachScreen(
         }
         item { GarminPredictionCard(garminState, profile.goal, dark, syncing, onSyncPredictions) }
         item {
-            FoldSection("训练状态", right = "查看详情", onRight = onOpenTrainingStatus, icon = V4IconKind.Health, summary = m.label) {
+            FoldSection("训练状态", right = "查看详情", onRight = onOpenTrainingStatus, icon = V4IconKind.TrainingLoad, summary = m.label) {
                 V4Card(dark, padding = 13.dp, onClick = onOpenTrainingStatus) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -1284,10 +1303,10 @@ fun V4SettingsScreen(
             }
         }
         item {
-            V4SectionLabel("训练状态", icon = V4IconKind.Health)
+            V4SectionLabel("训练状态", icon = V4IconKind.TrainingLoad)
             V4Card(dark, padding = 12.dp, onClick = onOpenTrainingStatus) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PaceIconBadge(V4IconKind.Health, size = 36.dp)
+                    PaceIconBadge(V4IconKind.TrainingLoad, size = 36.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("训练状态", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1677,6 +1696,10 @@ fun V4HealthScreen(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(def.label, color = c.onBackground, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                                             Spacer(Modifier.width(6.dp))
+                                            if (status == "warn") {
+                                                PaceDotIcon(PaceDotGlyph.Alert, PaceN.accentText(dark), Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                            }
                                             V4TinyPill(
                                                 when (status) { "ok" -> "在范围内"; "warn" -> "需关注"; else -> "暂无数据" },
                                                 when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.accentText(dark); else -> c.onBackgroundVariant }
@@ -1760,7 +1783,7 @@ fun V4HealthScreen(
                                     Text("参考 ${v4NumText(range.first.toDouble())}–${v4NumText(range.second.toDouble())} ${def.unit}", color = c.onBackgroundVariant, fontSize = 10.sp)
                                 }
                             }
-                            FoldSection("趋势与区间", identity = "trend:$key") {
+                            FoldSection("趋势与区间", icon = V4IconKind.Trend, identity = "trend:$key") {
                                 Spacer(Modifier.height(10.dp))
                                 if (rangeDays <= 1) {
                                     Box(
@@ -2028,7 +2051,7 @@ private fun v4DetailKpis(act: JSONObject): List<Triple<String, String, String>> 
 
 @Composable
 private fun V4ChartCard(
-    title: String, right: String, dark: Boolean,
+    title: String, icon: PaceDotGlyph, right: String, dark: Boolean,
     values: List<Float?>, labels: List<String>, color: Color, series: ActivitySeries,
     yFormat: (Float) -> String = { it.roundToInt().toString() },
     unit: String = ""
@@ -2043,8 +2066,10 @@ private fun V4ChartCard(
     }
     V4Card(dark, padding = 14.dp) {
         var open by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(true) }
-        Row(Modifier.fillMaxWidth().foldTap(title, open) { open = !open; selected = null }.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth().foldTap(title, open) { open = !open; selected = null }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            PaceDotIcon(icon, c.onBackground, Modifier.size(21.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(title, color = c.onBackground, style = PaceT.BodySmall.copy(fontSize = 15.sp), fontWeight = FontWeight.Medium)
             Spacer(Modifier.weight(1f))
             Text(readout ?: right, color = if (readout == null) c.onBackgroundVariant else color, fontSize = 10.sp)
             Spacer(Modifier.width(8.dp))
@@ -2219,20 +2244,53 @@ internal fun V4ActivityDetailScreen(
         if (hrMM != null) {
             item {
                 Spacer(Modifier.height(12.dp))
-                V4SectionLabel("心率曲线", right = "轻点或横滑查看读数", icon = V4IconKind.Heart)
                 V4ChartCard(
-                    "心率", "${hrMM.first.roundToInt()}–${hrMM.second.roundToInt()} bpm", dark,
+                    "心率曲线", PaceDotGlyph.Heart, "${hrMM.first.roundToInt()}–${hrMM.second.roundToInt()} bpm", dark,
                     series.heartRate.values, labels, PaceN.display(dark),
                     series = series, yFormat = { it.roundToInt().toString() }, unit = "bpm"
                 )
             }
         }
+        if (zones.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(12.dp))
+                FoldSection("心率分区", right = if (zones.first().estimated) "按阈值心率估算" else "佳明", icon = V4IconKind.Zones) {
+                    V4Card(dark, padding = 14.dp) {
+                        Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            zones.filter { it.percent > 0 }.forEach { z ->
+                                val w = z.percent.toFloat().coerceAtLeast(Float.MIN_VALUE)
+                                Box(Modifier.weight(w).fillMaxHeight().background(v4ZoneColor(z.zone, dark)))
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        zones.forEachIndexed { idx, z ->
+                            if (idx > 0) V4Divider()
+                            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(v4ZoneColor(z.zone, dark)))
+                                Spacer(Modifier.width(8.dp))
+                                Text(z.name, color = c.onBackground, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                val range = when {
+                                    z.minHR > 0 && z.maxHR > 0 -> "${z.minHR.roundToInt()}–${z.maxHR.roundToInt()}"
+                                    z.minHR > 0 -> "≥${z.minHR.roundToInt()}"
+                                    z.maxHR > 0 -> "<${z.maxHR.roundToInt()}"
+                                    else -> ""
+                                }
+                                if (range.isNotEmpty()) Text("$range bpm", color = c.onBackgroundVariant, fontSize = 10.sp, modifier = Modifier.width(84.dp))
+                                Text("${z.percent.roundToInt()}%", color = c.onBackground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(40.dp))
+                                Text(if (z.seconds == 0.0 && z.percent > 0) "—" else v4FmtDuration(z.seconds), color = c.onBackgroundVariant, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (isRun) {
             if (paceMM != null) {
                 item {
                     Spacer(Modifier.height(10.dp))
                     V4ChartCard(
-                        "配速曲线", "${v4Pace(paceMM.first.toDouble())}–${v4Pace(paceMM.second.toDouble())} /km", dark,
+                        "配速曲线", PaceDotGlyph.Pace, "${v4Pace(paceMM.first.toDouble())}–${v4Pace(paceMM.second.toDouble())} /km", dark,
                         series.pace.values, labels, PaceN.display(dark),
                         series = series, yFormat = { v4Pace(it.toDouble()) }, unit = "/km"
                     )
@@ -2245,7 +2303,7 @@ internal fun V4ActivityDetailScreen(
                 val steps = isRun || cat == "walk"
                 val unit = if (steps) "步/分" else "rpm"
                 V4ChartCard(
-                    if (steps) "步频曲线" else "踏频曲线", "${cadMM.first.roundToInt()}–${cadMM.second.roundToInt()} $unit", dark,
+                    if (steps) "步频曲线" else "踏频曲线", PaceDotGlyph.Cadence, "${cadMM.first.roundToInt()}–${cadMM.second.roundToInt()} $unit", dark,
                     series.cadence.values, labels, PaceN.display(dark),
                     series = series, yFormat = { it.roundToInt().toString() }, unit = unit
                 )
@@ -2270,39 +2328,6 @@ internal fun V4ActivityDetailScreen(
                             Text("终点", color = c.onBackgroundVariant, fontSize = 10.sp)
                             Spacer(Modifier.weight(1f))
                             Text("${route.length()} 个轨迹点", color = c.onBackgroundVariant, fontSize = 10.sp)
-                        }
-                    }
-                }
-            }
-        }
-        if (zones.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(12.dp))
-                FoldSection("心率分区", right = if (zones.first().estimated) "按阈值心率估算" else "佳明", icon = V4IconKind.Zones) {
-                    V4Card(dark, padding = 14.dp) {
-                        Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50)).background(c.surfaceContainerHigh)) {
-                            zones.filter { it.percent > 0 }.forEach { z ->
-                                val w = z.percent.toFloat().coerceAtLeast(Float.MIN_VALUE)
-                                Box(Modifier.weight(w).fillMaxHeight().background(v4ZoneColor(z.zone, dark)))
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        zones.forEachIndexed { idx, z ->
-                            if (idx > 0) V4Divider()
-                            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(v4ZoneColor(z.zone, dark)))
-                                Spacer(Modifier.width(8.dp))
-                                Text(z.name, color = c.onBackground, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                val range = when {
-                                    z.minHR > 0 && z.maxHR > 0 -> "${z.minHR.roundToInt()}–${z.maxHR.roundToInt()}"
-                                    z.minHR > 0 -> "≥${z.minHR.roundToInt()}"
-                                    z.maxHR > 0 -> "<${z.maxHR.roundToInt()}"
-                                    else -> ""
-                                }
-                                if (range.isNotEmpty()) Text("$range bpm", color = c.onBackgroundVariant, fontSize = 10.sp, modifier = Modifier.width(84.dp))
-                                Text("${z.percent.roundToInt()}%", color = c.onBackground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(40.dp))
-                                Text(if (z.seconds == 0.0 && z.percent > 0) "—" else v4FmtDuration(z.seconds), color = c.onBackgroundVariant, fontSize = 10.sp)
-                            }
                         }
                     }
                 }
@@ -2404,6 +2429,5 @@ internal fun V4ActivityDetailScreen(
                 }
             }
         }
-        item { V4FooterNote("本机保留最近 8 条活动明细，可离线查看。") }
     }
 }

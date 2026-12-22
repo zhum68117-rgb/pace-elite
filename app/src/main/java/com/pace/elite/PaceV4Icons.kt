@@ -17,7 +17,7 @@ enum class V4IconKind {
     Run, Treadmill, Elliptical, Bike, Strength, Walk, Swim, Yoga, Other,
     Heart, Hrv, Moon, Stress, SleepScore,
     Sync, Update, Profile, Ai, Theme, Zones, Backup, Info, Settings, Template, Calendar, History, Health, Route,
-    Home, Coach
+    Home, Coach, TrainingLoad, Trend, Pace, Cadence, Alert
 }
 
 fun v4ActivityIcon(cat: String): V4IconKind = when (cat) {
