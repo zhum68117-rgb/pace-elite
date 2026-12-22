@@ -101,7 +101,7 @@ fun V4Field(
 private fun V4PageList(content: @Composable ColumnScope.() -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize().imePadding().navigationBarsPadding().pullRebound(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 66.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 40.dp),
         content = { item { Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content) } }
     )
 }
@@ -361,7 +361,7 @@ fun V4OnboardingScreen(
             item {
                 PaceFeaturePanel(null, dark, padding = 18.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PaceBrandMark(Modifier.size(46.dp), 14.dp)
+                        PaceBrandMark(Modifier.size(46.dp), 8.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("PACE ELITE", color = c.onBackgroundVariant, fontSize = 10.sp,
@@ -375,8 +375,8 @@ fun V4OnboardingScreen(
                     }
                     Spacer(Modifier.height(11.dp))
                     Text(
-                        "资料没有预设值，需要你逐项填写。课表、心率区间和恢复判断都会以这里为准，保存后即可开始。",
-                        color = c.onBackgroundVariant, fontSize = 12.sp, lineHeight = 19.sp
+                        "没有预设值，请逐项填写。",
+                        color = c.onBackgroundVariant, style = PaceT.Caption
                     )
                     Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -403,9 +403,7 @@ fun V4OnboardingScreen(
                         }
                         Spacer(Modifier.height(3.dp))
                         V4Field("比赛 / 目标日期", goalDate, { goalDate = it }, placeholder = "YYYY-MM-DD")
-                        Text("训练安排到目标日前一天，目标日单独标记。", color = c.onBackgroundVariant,
-                            fontSize = 11.sp, modifier = Modifier.padding(start = 2.dp))
-                        Text("训练模式", color = c.onBackgroundVariant, fontSize = 11.sp,
+                        Text("训练模式", color = c.onBackgroundVariant, style = PaceT.Label,
                             modifier = Modifier.padding(top = 8.dp, bottom = 5.dp))
                         PaceSegmentedChoice(
                             options = listOf("elliptical" to "低冲击训练", "runwalk" to "走跑交替", "running" to "跑步训练"),
@@ -446,11 +444,12 @@ fun V4OnboardingScreen(
                             qualityDay = it
                         }
                         val scheduleHint = when (trainDays.size) {
-                            0 -> "请先选择每周哪几天可以训练。"
-                            1 -> "每周只选一天时，不单独安排质量课。"
-                            else -> "灰色为不可选日期。长课日与质量课日分开安排。"
+                            0 -> "请选择可训练日"
+                            1 -> "每周一天时不安排质量课"
+                            else -> ""
                         }
-                        Text(scheduleHint, color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                        if (scheduleHint.isNotEmpty()) Text(scheduleHint, color = c.onBackgroundVariant,
+                            style = PaceT.Caption, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -473,12 +472,9 @@ fun V4OnboardingScreen(
                     onDone(candidate)
                 }
                 if (goalDate.trim().isNotEmpty() && goalDate.trim() < todayIso) {
-                    Text("目标日期已过，保存后本期计划将结束。", color = c.primary, fontSize = 12.sp,
+                    Text("目标日期已过，保存后本期计划将结束。", color = c.primary, style = PaceT.Caption,
                         modifier = Modifier.padding(top = 8.dp, start = 4.dp))
                 }
-                Text("所有资料只保存在本机，可随时在「我的 → 个人资料」修改。",
-                    color = c.onBackgroundVariant.copy(alpha = .82f), fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
             }
         }
     }

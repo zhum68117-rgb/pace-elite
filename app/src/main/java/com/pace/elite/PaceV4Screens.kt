@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -140,6 +141,9 @@ private fun v4CatChar(cat: String): String = when (cat) {
 }
 
 private fun v4CatColor(cat: String, dark: Boolean): Color = PaceN.display(dark)
+
+private fun hasPaceInjury(profile: Profile): Boolean =
+    profile.injury.trim().let { it.isNotEmpty() && !it.equals("无", true) && !it.equals("none", true) }
 
 private fun v4ActStart(act: JSONObject): String = act.optString("start", "").ifEmpty { act.optString("date", "") }
 
@@ -303,10 +307,10 @@ fun V4HomeScreen(
 
     LazyColumn(
         Modifier.fillMaxSize().imePadding().pullRebound(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 66.dp, bottom = 112.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 112.dp)
     ) {
         item {
-            FoldSection("今日概览", icon = V4IconKind.Health, summary = when (evToday?.status) {
+            FoldSection("今日概览", icon = V4IconKind.Heart, summary = when (evToday?.status) {
                 "red" -> "恢复优先"
                 "amber" -> "调整训练"
                 "green" -> if (today.isNotice) "恢复指标正常" else if (today.isRestDay) "今天是休息日" else "恢复正常"
@@ -329,7 +333,7 @@ fun V4HomeScreen(
                             }, color = c.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
                             Text(when {
-                                evToday == null -> "同步佳明或填写 HRV、静息心率，查看今天的恢复状态。"
+                                evToday == null -> "同步佳明或记录 HRV、静息心率。"
                                 today.isNotice -> evToday.reasons.firstOrNull().orEmpty()
                                 status == "green" -> today.dynDetail.ifBlank { "已记录的恢复指标正常。" }
                                 else -> evToday.reasons.firstOrNull() ?: today.dynDetail
@@ -346,9 +350,9 @@ fun V4HomeScreen(
                     if (profile.injury.isNotBlank()) {
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            V4Icon(V4IconKind.Health, c.primary, Modifier.size(15.dp))
+                            V4Icon(V4IconKind.Heart, c.onBackgroundVariant, Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (profile.injury.trim() == "无") "无伤病" else profile.injury, color = c.onBackgroundVariant, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text(if (hasPaceInjury(profile)) profile.injury else "无伤病", color = c.onBackgroundVariant, fontSize = 12.sp, modifier = Modifier.weight(1f))
                             Text("查看健康", color = c.primary, fontSize = 12.sp, modifier = Modifier.elasticPress()
                                 .clip(CircleShape).clickable { onOpenHealth("") }.padding(horizontal = 8.dp, vertical = 4.dp))
                         }
@@ -536,7 +540,7 @@ fun V4MeScreen(
 
     LazyColumn(
         Modifier.fillMaxSize().pullRebound(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 66.dp, bottom = 112.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 112.dp)
     ) {
         item {
             V4SectionLabel("个人概览", right = "编辑资料", onRight = onOpenProfile, icon = V4IconKind.Profile)
@@ -550,7 +554,7 @@ fun V4MeScreen(
                         Text(profile.name, color = c.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(2.dp))
                         Text("${profile.goal} · ${profile.goalDate}", color = c.onBackgroundVariant, fontSize = 12.sp)
-                        if (profile.injury.isNotBlank() && profile.injury.trim() != "无") {
+                        if (hasPaceInjury(profile)) {
                             Text(profile.injury, color = c.onBackgroundVariant, fontSize = 11.sp)
                         }
                     }
@@ -564,12 +568,12 @@ fun V4MeScreen(
                         "总距离 · km" to v4Dp((totalDist / 1000).toFloat(), 2)
                     )
                     totals.forEach { (label, value) ->
-                        V4Tile(Modifier.weight(1f), dark, 8.dp) {
-                            Text(label, color = c.onBackgroundVariant, fontSize = 11.sp)
+                        V4Tile(Modifier.weight(1f), dark, 9.dp) {
+                            Text(label, color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             Spacer(Modifier.height(3.dp))
-                            Text(value, color = c.onBackground, fontWeight = FontWeight.Bold, maxLines = 1,
+                            Text(value, color = c.onBackground, fontFamily = SpaceMono, fontWeight = FontWeight.Bold, maxLines = 1,
                                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
-                                    minFontSize = 9.sp, maxFontSize = 19.sp, stepSize = .5.sp))
+                                    minFontSize = 9.sp, maxFontSize = 18.sp, stepSize = .5.sp))
                         }
                     }
                 }
@@ -831,7 +835,7 @@ fun V4TrainingStatusScreen(
     }
     LazyColumn(
         Modifier.fillMaxSize().pullRebound(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 66.dp, bottom = 36.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 36.dp)
     ) {
         item {
             FoldSection("训练状态", icon = V4IconKind.Run, summary = m.label) {
@@ -844,33 +848,37 @@ fun V4TrainingStatusScreen(
                         V4StatusPill(m.tone, when (m.tone) { "green" -> "高效"; "amber" -> "关注"; "red" -> "恢复"; "blue" -> "稳定"; else -> "无数据" })
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        V4Tile(Modifier.weight(1f), dark, 9.dp) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 10.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Sync, c.primary, Modifier.size(11.dp))
+                                V4Icon(V4IconKind.Sync, c.onBackgroundVariant, Modifier.size(11.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("近期负荷", color = c.onBackgroundVariant, fontSize = 10.sp)
+                                Text("近期负荷", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
-                            Text(if (m.acute == null) "—" else v4NumText(m.acute), color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text(if (m.ratio == null) "急性 / 慢性" else "负荷比 ${v4Dp(m.ratio.toFloat(), 2)}", color = c.onBackgroundVariant, fontSize = 9.sp)
+                            Text(if (m.acute == null) "—" else v4NumText(m.acute), color = c.onBackground,
+                                style = PaceT.MonoBold.copy(fontSize = 17.sp), maxLines = 1)
+                            Text(if (m.ratio == null) "急性 / 慢性" else "负荷比 ${v4Dp(m.ratio.toFloat(), 2)}",
+                                color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                         }
-                        V4Tile(Modifier.weight(1f), dark, 9.dp) {
+                        V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 10.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.History, c.primary, Modifier.size(11.dp))
+                                V4Icon(V4IconKind.History, c.onBackgroundVariant, Modifier.size(11.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("慢性负荷", color = c.onBackgroundVariant, fontSize = 10.sp)
+                                Text("慢性负荷", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
-                            Text(if (m.chronic == null) "—" else v4NumText(m.chronic), color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text("近 4 周基础", color = c.onBackgroundVariant, fontSize = 9.sp)
+                            Text(if (m.chronic == null) "—" else v4NumText(m.chronic), color = c.onBackground,
+                                style = PaceT.MonoBold.copy(fontSize = 17.sp), maxLines = 1)
+                            Text("近 4 周基础", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                         }
-                        V4Tile(Modifier.weight(1f), dark, 9.dp) {
+                        V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 10.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Health, c.primary, Modifier.size(11.dp))
+                                V4Icon(V4IconKind.Health, c.onBackgroundVariant, Modifier.size(11.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("预估摄氧量", color = c.onBackgroundVariant, fontSize = 10.sp)
+                                Text("预估摄氧量", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
-                            Text(if (m.vo2 == null) "—" else v4NumText(m.vo2, 0), color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text("ml/kg/min", color = c.onBackgroundVariant, fontSize = 9.sp)
+                            Text(if (m.vo2 == null) "—" else v4NumText(m.vo2, 0), color = c.onBackground,
+                                style = PaceT.MonoBold.copy(fontSize = 17.sp), maxLines = 1)
+                            Text("ml/kg/min", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                         }
                     }
                     if (m.ratio != null) {
@@ -962,7 +970,7 @@ fun V4CoachScreen(
 
     LazyColumn(
         Modifier.fillMaxSize().imePadding().pullRebound(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 66.dp, bottom = 112.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 112.dp)
     ) {
         item {
             FoldSection("今日建议", right = "记录恢复", onRight = onRecovery, icon = V4IconKind.Ai, summary = when (status) {
@@ -1060,31 +1068,34 @@ fun V4CoachScreen(
                         V4TopChevron()
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        V4Tile(Modifier.weight(1f), dark, 8.dp) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 9.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Sync, c.primary, Modifier.size(10.dp))
+                                V4Icon(V4IconKind.Sync, c.onBackgroundVariant, Modifier.size(10.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("近期负荷", color = c.onBackgroundVariant, fontSize = 9.sp, maxLines = 1)
+                                Text("近期负荷", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
-                            Text(if (m.acute == null) "—" else v4NumText(m.acute), color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(if (m.acute == null) "—" else v4NumText(m.acute), color = c.onBackground,
+                                style = PaceT.MonoBold.copy(fontSize = 14.sp), maxLines = 1)
                         }
-                        V4Tile(Modifier.weight(1f), dark, 8.dp) {
+                        V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 9.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Zones, c.primary, Modifier.size(10.dp))
+                                V4Icon(V4IconKind.Zones, c.onBackgroundVariant, Modifier.size(10.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("训练重点", color = c.onBackgroundVariant, fontSize = 9.sp, maxLines = 1)
+                                Text("训练重点", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
                             Text(m.focus?.let { if (m.focusCached) "${it.title}（缓存）" else it.title } ?: "待同步",
-                                color = c.onBackground, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                color = c.onBackground, style = PaceT.Caption.copy(fontWeight = FontWeight.Medium),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        V4Tile(Modifier.weight(1f), dark, 8.dp) {
+                        V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, 9.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                V4Icon(V4IconKind.Health, c.primary, Modifier.size(10.dp))
+                                V4Icon(V4IconKind.Health, c.onBackgroundVariant, Modifier.size(10.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("摄氧量", color = c.onBackgroundVariant, fontSize = 9.sp, maxLines = 1)
+                                Text("摄氧量", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
-                            Text(if (m.vo2 == null) "—" else v4NumText(m.vo2, 0), color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(if (m.vo2 == null) "—" else v4NumText(m.vo2, 0), color = c.onBackground,
+                                style = PaceT.MonoBold.copy(fontSize = 14.sp), maxLines = 1)
                         }
                     }
                 }
@@ -1103,7 +1114,7 @@ fun V4CoachScreen(
                                 Text(aiSummary, color = c.onBackground, fontSize = 12.sp, lineHeight = 18.sp)
                             } else {
                                 Text(
-                                    if (aiKey.isEmpty()) "在「我的 → 设置 → AI 接入」中配置 DeepSeek API Key 后，可生成个性化训练与恢复建议。"
+                                    if (aiKey.isEmpty()) "配置 DeepSeek API Key 后生成训练建议。"
                                     else "点击下方按钮生成今日 AI 教练建议，结合恢复、训练状态与近期训练记录给出调整方案。",
                                     color = c.onBackgroundVariant, fontSize = 12.sp, lineHeight = 18.sp
                                 )
@@ -1123,7 +1134,7 @@ private fun baseDesc(ev: EvalResult?): String = when (ev?.status) {
     "green" -> "恢复状态良好，按当前训练计划执行并关注训练感受。"
     "amber" -> "恢复一般，建议降低强度或缩短时长，避免高强度堆叠。"
     "red" -> "恢复不足，优先休息并留意疼痛反应。"
-    else -> "同步佳明或填写今日 HRV、静息心率，再补充疲劳和疼痛程度。"
+    else -> "同步佳明或记录今日恢复数据。"
 }
 
 // ---------------------------------------------------------------------------
@@ -1149,7 +1160,8 @@ fun V4SettingsScreen(
     onTheme: (String) -> Unit,
     onOpenData: () -> Unit,
     onOpenHrZones: () -> Unit,
-    onOpenTrainingStatus: () -> Unit
+    onOpenTrainingStatus: () -> Unit,
+    onMessage: (String) -> Unit
 ) {
     val c = MiuixTheme.colorScheme
     val theme = store.theme()
@@ -1160,7 +1172,7 @@ fun V4SettingsScreen(
 
     LazyColumn(
         Modifier.fillMaxSize().pullRebound(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 66.dp, bottom = 40.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 40.dp)
     ) {
         item {
             V4SectionLabel("数据同步", icon = V4IconKind.Sync)
@@ -1173,7 +1185,7 @@ fun V4SettingsScreen(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             if (connected) garminSyncLabel(lastSync, LocalDate.now())
-                            else "未连接 · 连接后同步训练与健康数据",
+                            else "未连接",
                             color = c.onBackgroundVariant, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -1247,10 +1259,6 @@ fun V4SettingsScreen(
                         selected = theme,
                         onSelect = onTheme
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text("Nothing OS 风格：纯黑 / 纸白双主题，无模糊、无阴影、无渐变。",
-                        color = c.onBackgroundVariant, style = PaceT.Caption,
-                        modifier = Modifier.padding(horizontal = 3.dp))
                 }
             }
         }
@@ -1287,7 +1295,7 @@ fun V4SettingsScreen(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("数据备份与重置", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("导出、导入 JSON 或清空本机记录", color = c.onBackgroundVariant, fontSize = 11.sp)
+                        Text("JSON 导出 / 导入 / 重置", color = c.onBackgroundVariant, fontSize = 11.sp)
                     }
                     V4TopChevron()
                 }
@@ -1295,19 +1303,68 @@ fun V4SettingsScreen(
         }
         item {
             V4SectionLabel("关于", icon = V4IconKind.Info)
-            V4Card(dark, padding = 12.dp) {
+            V4Card(dark, padding = 14.dp) {
                 val context = LocalContext.current
                 val packageName = context.packageName
                 val version = remember(packageName) {
                     context.packageManager.getPackageInfo(packageName,
                         android.content.pm.PackageManager.PackageInfoFlags.of(0L)).versionName?.substringBefore("-preview")
                 }
-                val edition = if (packageName.endsWith(".preview")) "预览版" else "标准版"
-                Text("Pace Elite $version · $edition", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
-                Text("打开新版${edition} APK，选择“更新”即可保留本机记录。", color = c.onBackgroundVariant, fontSize = 11.sp, lineHeight = 17.sp)
-                Spacer(Modifier.height(4.dp))
-                Text("本地优先 · 佳明账号仅用于同步训练与健康数据，不保存密码；AI Key 仅保存在本机。", color = c.onBackgroundVariant, fontSize = 11.sp, lineHeight = 17.sp)
+                var checking by remember { mutableStateOf(false) }
+                var update by remember { mutableStateOf<PaceUpdateInfo?>(null) }
+                var updateError by remember { mutableStateOf<String?>(null) }
+                val scope = rememberCoroutineScope()
+                fun check() {
+                    if (checking) return
+                    checking = true
+                    updateError = null
+                    scope.launch {
+                        val result = PaceUpdater.checkLatest(version.orEmpty())
+                        checking = false
+                        result.onSuccess { update = it }
+                            .onFailure { updateError = it.message ?: "检查失败" }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("PACE ELITE", color = c.onBackgroundVariant, style = PaceT.LabelBold)
+                        Spacer(Modifier.height(1.dp))
+                        Text("v${version ?: "—"}", color = PaceN.display(dark), style = PaceT.MonoBold.copy(fontSize = 20.sp))
+                    }
+                    V4Button(if (checking) "检查中…" else "检查更新", compact = true, primary = false,
+                        dark = dark, enabled = !checking) { check() }
+                }
+                val info = update
+                if (info != null && info.updateAvailable) {
+                    Spacer(Modifier.height(12.dp))
+                    V4Divider()
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(PaceN.Accent))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("NEW ${info.latest.version}", color = c.onBackground, style = PaceT.MonoBold)
+                            if (info.latest.name.isNotBlank()) {
+                                Text(info.latest.name, color = c.onBackgroundVariant, style = PaceT.Caption,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    V4Button("前往 GitHub 更新", Modifier.fillMaxWidth(), primary = true, dark = dark) {
+                        if (!PaceUpdater.open(context, info)) onMessage("无法打开浏览器")
+                    }
+                } else if (info != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("已是最新版本", color = c.onBackgroundVariant, style = PaceT.Caption)
+                } else if (updateError != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(updateError.orEmpty(), color = PaceN.accentText(dark), style = PaceT.Caption)
+                }
+                Spacer(Modifier.height(12.dp))
+                V4Divider()
+                Spacer(Modifier.height(10.dp))
+                Text("本地存储 · 无账号 · 无遥测", color = c.onBackgroundVariant, style = PaceT.Micro)
             }
         }
     }
@@ -1327,7 +1384,7 @@ fun V4HrZonesScreen(profile: Profile, dark: Boolean, backdrop: LayerBackdrop?) {
     )
     LazyColumn(
         Modifier.fillMaxSize().pullRebound(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 66.dp, bottom = 40.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 40.dp)
     ) {
         item {
             V4Card(dark, padding = 12.dp, modifier = Modifier.padding(bottom = 10.dp)) {
@@ -1480,7 +1537,7 @@ fun V4HealthScreen(
     val metricScroll = rememberScrollState()
     val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
-    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 64.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = PaceN.PageTop)) {
         Column(Modifier.fillMaxWidth()) {
             if (detailKey == null) V4SectionLabel("健康数据", icon = V4IconKind.Health)
             else Spacer(Modifier.height(4.dp))
@@ -1514,7 +1571,7 @@ fun V4HealthScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(if (rangeDays == 1) "今日健康状态" else "近 ${rangeDays} 天健康状态", color = c.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                    Text(v4HealthSummaryRange(records, rangeDays), color = c.onBackgroundVariant, fontSize = 11.sp)
+                                    if (records.isNotEmpty()) Text(v4HealthSummaryRange(records, rangeDays), color = c.onBackgroundVariant, style = PaceT.Caption)
                                 }
                                 V4Button("记录恢复数据", compact = true, primary = false, dark = dark, onClick = onOpenDaily)
                             }
@@ -1572,7 +1629,7 @@ fun V4HealthScreen(
                         }
                     }
                     item {
-                        V4FooterNote("参考范围优先采用佳明同步的 7 天动态范围，其次为默认健康参考；数据不构成医疗诊断。")
+                        V4FooterNote("参考范围来自佳明动态数据；不构成医疗诊断。")
                     }
                 }
             } else {
@@ -1595,21 +1652,11 @@ fun V4HealthScreen(
                 ) {
                     item {
                         Row(
-                            Modifier.fillMaxWidth().horizontalScroll(metricScroll).selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Modifier.fillMaxWidth().horizontalScroll(metricScroll),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             HEALTH_DEFS.forEach { item ->
-                                val sel = item.key == key
-                                Box(
-                                    Modifier.clip(RoundedCornerShape(50))
-                                        .background(if (sel) c.primary.copy(alpha = 0.14f) else c.surfaceContainerHigh.copy(alpha = 0.55f))
-                                        .border(1.dp, if (sel) c.primary.copy(alpha = 0.35f) else c.outline.copy(alpha = 0.5f), RoundedCornerShape(50))
-                                        .elasticPress()
-                                        .selectable(selected = sel, role = Role.Tab, onClick = { onDetailChange(item.key) })
-                                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                                ) {
-                                    Text(item.label, color = if (sel) c.primary else c.onBackgroundVariant, fontSize = 12.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
-                                }
+                                PaceChoiceChip(item.label, selected = item.key == key, onClick = { onDetailChange(item.key) })
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -1794,7 +1841,7 @@ fun V4HistoryScreen(
 
     LazyColumn(
         Modifier.fillMaxSize().pullRebound(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 66.dp, bottom = 40.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 40.dp)
     ) {
         item {
             Spacer(Modifier.height(2.dp))
@@ -1814,9 +1861,7 @@ fun V4HistoryScreen(
                 Spacer(Modifier.height(20.dp))
                 V4Card(dark, padding = 22.dp) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("暂无训练记录", color = c.onBackground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(5.dp))
-                        Text("在“我的”连接 Garmin Connect 并同步后，训练会按时间显示在这里。", color = c.onBackgroundVariant, fontSize = 12.sp)
+                        Text("暂无训练记录", color = c.onBackgroundVariant, style = PaceT.MonoBold)
                     }
                 }
             }
@@ -2011,14 +2056,12 @@ internal fun V4ActivityDetailScreen(
 
     LazyColumn(
         Modifier.fillMaxSize().pullRebound(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 66.dp, bottom = 40.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 40.dp)
     ) {
         item {
             V4Card(dark, padding = 16.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(catColor.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                        V4Icon(v4ActivityIcon(cat), catColor, Modifier.size(22.dp))
-                    }
+                    PaceSportBadge(cat, dark)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(act.optString("name", "").ifEmpty { "训练详情" }, color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -2033,16 +2076,18 @@ internal fun V4ActivityDetailScreen(
                 val hr = act.detailMetric("avgHR")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
-                        Text("时长", color = c.onBackgroundVariant, fontSize = 10.sp)
-                        Text(if (dur > 0) v4FmtDuration(dur) else "—", color = c.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("时长", color = c.onBackgroundVariant, style = PaceT.Micro)
+                        Text(if (dur > 0) v4FmtDuration(dur) else "—", color = c.onBackground,
+                            style = PaceT.MonoBold.copy(fontSize = 16.sp))
                     }
                     Column {
-                        Text("距离", color = c.onBackgroundVariant, fontSize = 10.sp)
-                        Text(v4FmtDist(dist), color = c.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("距离", color = c.onBackgroundVariant, style = PaceT.Micro)
+                        Text(v4FmtDist(dist), color = c.onBackground, style = PaceT.MonoBold.copy(fontSize = 16.sp))
                     }
                     Column {
-                        Text("平均心率", color = c.onBackgroundVariant, fontSize = 10.sp)
-                        Text(if (hr > 0) "${hr.roundToInt()} bpm" else "—", color = c.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("平均心率", color = c.onBackgroundVariant, style = PaceT.Micro)
+                        Text(if (hr > 0) "${hr.roundToInt()} bpm" else "—", color = c.onBackground,
+                            style = PaceT.MonoBold.copy(fontSize = 16.sp))
                     }
                 }
             }
@@ -2077,11 +2122,11 @@ internal fun V4ActivityDetailScreen(
                     Row(Modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { (label, value, unit) ->
                             V4Tile(Modifier.weight(1f).fillMaxHeight(), dark, padding = 10.dp) {
-                                Text(label, color = c.onBackgroundVariant, fontSize = 10.sp, maxLines = 1)
+                                Text(label, color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                                 Spacer(Modifier.height(3.dp))
-                                Text(value, color = c.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(value, color = c.onBackground, style = PaceT.MonoBold.copy(fontSize = 16.sp), maxLines = 1)
                                 Spacer(Modifier.weight(1f))
-                                Text(if (unit.isNotEmpty()) unit else " ", color = c.onBackgroundVariant, fontSize = 9.sp, maxLines = 1)
+                                Text(if (unit.isNotEmpty()) unit else " ", color = c.onBackgroundVariant, style = PaceT.Micro, maxLines = 1)
                             }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f).fillMaxHeight()) }

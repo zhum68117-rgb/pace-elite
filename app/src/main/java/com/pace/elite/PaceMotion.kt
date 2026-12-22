@@ -100,13 +100,19 @@ private class PaceBackGestureSession {
     var cancelled = false
 }
 
+/** A [Transition] plus the edge-swipe modifier that drives the same seekable timeline. */
+internal class PacePageTransition(
+    val transition: Transition<PaceRoute>,
+    val swipeModifier: Modifier
+)
+
 /** A single timeline drives the content, fixed header and floating dock, including cancelled edge swipes. */
 @Composable
 internal fun rememberPageTransition(
     route: PaceRoute,
     parent: PaceRoute?,
     onBack: () -> Unit
-): Transition<PaceRoute> {
+): PacePageTransition {
     val state = remember { SeekableTransitionState(route) }
     val transition = rememberTransition(state, label = "Pace navigation")
     val scope = rememberCoroutineScope()
@@ -115,56 +121,84 @@ internal fun rememberPageTransition(
     val currentRoute by rememberUpdatedState(route)
     val currentParent by rememberUpdatedState(parent)
     val currentOnBack by rememberUpdatedState(onBack)
-    rememberSystemPredictiveBack(
-        enabled = parent != null,
-        onStart = {
-            val destination = currentParent ?: return@rememberSystemPredictiveBack
-            val canSeek = state.currentState == currentRoute && state.targetState == currentRoute
-            session.job?.cancel()
-            session.cancelled = false
-            val channel = Channel<Float>(Channel.CONFLATED)
-            session.channel = channel
-            session.job = scope.launch {
-                var sought = false
-                for (p in channel) {
-                    if (canSeek) {
-                        sought = true
-                        state.seekTo(p.coerceIn(0f, 1f), destination)
-                    }
-                }
-                if (session.cancelled) {
-                    if (sought) state.animateTo(currentRoute, tween(220, easing = PaceEase))
-                } else {
-                    currentOnBack()
+
+    fun begin() {
+        val destination = currentParent ?: return
+        val canSeek = state.currentState == currentRoute && state.targetState == currentRoute
+        session.job?.cancel()
+        session.cancelled = false
+        val channel = Channel<Float>(Channel.CONFLATED)
+        session.channel = channel
+        session.job = scope.launch {
+            var sought = false
+            for (p in channel) {
+                if (canSeek) {
+                    sought = true
+                    state.seekTo(p.coerceIn(0f, 1f), destination)
                 }
             }
-        },
-        onProgress = { p -> session.channel?.trySend(p) },
-        onCancel = {
-            val channel = session.channel
-            session.channel = null
-            session.cancelled = true
-            channel?.close()
-        },
-        onInvoked = {
-            val channel = session.channel
-            session.channel = null
-            if (channel == null) currentOnBack() else {
-                channel.trySend(1f)
-                channel.close()
+            if (session.cancelled) {
+                if (sought) state.animateTo(currentRoute, tween(220, easing = PaceEase))
+            } else {
+                currentOnBack()
             }
         }
+    }
+
+    fun progress(p: Float) {
+        session.channel?.trySend(p)
+    }
+
+    fun cancel() {
+        val channel = session.channel
+        session.channel = null
+        session.cancelled = true
+        channel?.close()
+    }
+
+    fun finish() {
+        val channel = session.channel
+        session.channel = null
+        if (channel == null) {
+            currentOnBack()
+        } else {
+            channel.trySend(1f)
+            channel.close()
+        }
+    }
+
+    val bridge = rememberPaceBackBridge(
+        enabled = parent != null,
+        onStart = { begin() },
+        onProgress = { p -> progress(p) },
+        onCancel = { cancel() },
+        onInvoked = { finish() }
     )
-    return transition
+    val swipe = remember(bridge, parent != null) { Modifier.paceBackSwipe(parent != null, bridge) }
+    DisposableEffect(bridge) {
+        onDispose {
+            session.cancelled = true
+            session.job?.cancel()
+            session.channel?.close()
+            session.channel = null
+        }
+    }
+    return remember(transition, swipe) { PacePageTransition(transition, swipe) }
 }
 
-/** Drives a dialog's scale/fade directly from Android's predictive-back gesture progress. */
+/** State used by full-screen dialogs to follow a predictive-back drag. */
+internal data class PacePredictiveDismiss(
+    val progress: State<Float>,
+    val swipeModifier: Modifier
+)
+
+/** Drives a dialog's scale/fade and supports the same edge-swipe fallback as page navigation. */
 @Composable
-internal fun rememberPredictiveDismissProgress(onDismiss: () -> Unit): State<Float> {
+internal fun rememberPredictiveDismiss(onDismiss: () -> Unit): PacePredictiveDismiss {
     val progressState = remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    rememberSystemPredictiveBack(
+    val bridge = rememberPaceBackBridge(
         enabled = true,
         onStart = { progressState.floatValue = 0f },
         onProgress = { p -> progressState.floatValue = p.coerceIn(0f, 1f) },
@@ -180,7 +214,8 @@ internal fun rememberPredictiveDismissProgress(onDismiss: () -> Unit): State<Flo
             currentOnDismiss()
         }
     )
-    return progressState
+    val swipe = remember(bridge) { Modifier.paceBackSwipe(true, bridge) }
+    return remember(bridge) { PacePredictiveDismiss(progressState, swipe) }
 }
 
 /** Nothing motion: one ease-out curve (cubic-bezier(.25,.1,.25,1)); no spring, no bounce. */
@@ -238,7 +273,7 @@ internal fun Modifier.paceSurface(dark: Boolean, radius: Dp): Modifier {
 
 /** Nothing hardware actions: ink pill for primary, hairline outline for secondary. Flat, no shadow. */
 internal fun Modifier.paceAction(primary: Boolean, enabled: Boolean, dark: Boolean): Modifier {
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(PaceN.ControlRadius)
     val fill = when {
         !enabled -> PaceN.raised(dark)
         primary -> PaceN.display(dark)
@@ -257,10 +292,10 @@ internal fun Modifier.paceAction(primary: Boolean, enabled: Boolean, dark: Boole
 @Composable
 internal fun PaceFeaturePanel(
     source: LayerBackdrop?, dark: Boolean, modifier: Modifier = Modifier,
-    padding: Dp = 18.dp, onClick: (() -> Unit)? = null,
+    padding: Dp = 16.dp, onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val surface = modifier.fillMaxWidth().elasticPress(onClick != null, .016f).paceSurface(dark, 22.dp)
+    val surface = modifier.fillMaxWidth().elasticPress(onClick != null, .016f).paceSurface(dark, PaceN.CardRadius)
     Column(
         surface.then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(padding),
         content = content

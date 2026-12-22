@@ -118,17 +118,13 @@ internal fun DailyLoadChart(activities: JSONArray, dark: Boolean) {
     val missing = days.sumOf { d -> d.entries.count { it.load == null } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("累计负荷  ${total.loadText()}", color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text("${days.first().date.axisLabel} – ${today.axisLabel}", color = c.onBackgroundVariant, fontSize = 11.sp)
+            Text("累计负荷", color = c.onBackgroundVariant, style = PaceT.Micro)
+            Text(total.loadText(), color = PaceN.display(dark), style = PaceT.MonoBold.copy(fontSize = 18.sp))
+            Text("${days.first().date.axisLabel} – ${today.axisLabel}", color = c.onBackgroundVariant, style = PaceT.Micro)
         }
-        Row(Modifier.selectableGroup().clip(CircleShape).background(c.onBackground.copy(alpha = .065f)).padding(3.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(7, 28).forEach { n ->
-                val active = n == count
-                Text("$n 天", color = if (active) c.onPrimary else c.onBackground, fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium, modifier = Modifier.elasticPress().clip(CircleShape)
-                        .background(if (active) c.primary else Color.Transparent)
-                        .selectable(selected = active, role = Role.Tab) { count = n }
-                        .padding(horizontal = 13.dp, vertical = 9.dp))
+                PaceChoiceChip("$n 天", selected = n == count, onClick = { count = n })
             }
         }
     }
@@ -152,7 +148,7 @@ internal fun DailyLoadChart(activities: JSONArray, dark: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("${day.date.monthValue} 月 ${day.date.dayOfMonth} 日", color = c.onBackground, fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text("当日负荷  ${day.total.loadText()}", color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text("当日负荷  ${day.total.loadText()}", color = c.onBackground, style = PaceT.MonoBold.copy(fontSize = 13.sp))
     }
     if (day.entries.isEmpty()) {
         Text("当日没有已同步的活动", color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))

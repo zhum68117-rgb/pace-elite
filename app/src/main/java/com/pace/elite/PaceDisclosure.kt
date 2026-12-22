@@ -107,27 +107,32 @@ internal fun FoldSection(
     val c = MiuixTheme.colorScheme
     var open by rememberSaveable(identity) { mutableStateOf(initiallyOpen) }
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).foldTap(title, open) { open = !open }
-                .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+                .heightIn(min = 44.dp).padding(vertical = 6.dp, horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
-                    V4Icon(icon, c.primary, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                    V4Icon(icon, c.onBackground, Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(title, color = c.onBackground, style = PaceT.BodySmall.copy(fontSize = 15.sp),
+                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!open && summary.isNotBlank()) Text(summary, color = c.onBackgroundVariant,
-                        fontSize = 11.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        style = PaceT.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.width(5.dp))
-                FoldIndicator(open)
             }
-            if (!right.isNullOrBlank()) Text(right, color = if (onRight != null) c.primary else c.onBackgroundVariant,
-                fontSize = 11.sp, maxLines = 2,
+            if (!right.isNullOrBlank()) Text(right, color = if (onRight != null) c.onBackground else c.onBackgroundVariant,
+                style = PaceT.Label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 124.dp).then(if (onRight == null) Modifier else
                     Modifier.elasticPress().clip(CircleShape).clickable(role = Role.Button, onClick = onRight))
-                    .padding(start = 7.dp, end = 3.dp, top = 10.dp, bottom = 10.dp))
+                    .padding(start = 6.dp, end = 4.dp, top = 10.dp, bottom = 10.dp))
+            Spacer(Modifier.width(2.dp))
+            Box(Modifier.elasticPress(depth = .04f).clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClickLabel = (if (open) "收起" else "展开") + title) { open = !open }
+                .padding(4.dp)) {
+                FoldIndicator(open)
+            }
         }
         PaceReveal(open, retainDraft, content)
     }

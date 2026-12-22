@@ -34,9 +34,9 @@ internal fun GarminPredictionCard(garmin: JSONObject, goal: String, dark: Boolea
             val muted = c.onBackgroundVariant
             if (speeds.isEmpty()) {
                 Text(when {
-                    syncing -> "正在读取佳明比赛预测…"
-                    connected -> "佳明暂未返回比赛预测。请在 Garmin Connect 确认有预测数据后刷新。"
-                    else -> "连接 Garmin Connect 后查看 5 公里、10 公里、半马和全马的预测用时。"
+                    syncing -> "正在读取比赛预测…"
+                    connected -> "佳明暂未返回比赛预测。"
+                    else -> "连接 Garmin Connect 后查看预测用时。"
                 }, color = muted, fontSize = 13.sp, lineHeight = 19.sp)
                 return@V4Card
             }

@@ -91,7 +91,7 @@ fun V4AppBar(
         ) { content() }
     }
     Row(
-        Modifier.fillMaxWidth().height(58.dp)
+        Modifier.fillMaxWidth().fillMaxHeight()
             .padding(start = if (onBack == null) 20.dp else 10.dp, end = if (onSettings == null) 20.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -120,7 +120,8 @@ fun V4AppBar(
             Text(
                 title,
                 color = PaceN.display(dark),
-                style = if (brand) PaceT.PageTitle else PaceT.PageTitle.copy(fontSize = 24.sp, lineHeight = 28.sp),
+                style = (if (brand) PaceT.PageTitle else PaceT.PageTitle.copy(fontSize = 24.sp, lineHeight = 28.sp))
+                    .copy(fontWeight = FontWeight.Medium, letterSpacing = (-0.02).em),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -130,12 +131,10 @@ fun V4AppBar(
         }
         if (brand) {
             val now = java.time.LocalDate.now()
-            Column(horizontalAlignment = Alignment.End) {
-                Text("${now.monthValue}.${now.dayOfMonth.toString().padStart(2, '0')}",
-                    color = PaceN.display(dark), style = PaceT.MonoBold.copy(fontSize = 15.sp), maxLines = 1)
-                Text("DAY ${now.dayOfWeek.value}",
-                    color = c.onBackgroundVariant, style = PaceT.Label.copy(fontSize = 9.sp), maxLines = 1)
-            }
+            Text(
+                "${now.monthValue}.${now.dayOfMonth.toString().padStart(2, '0')}",
+                color = PaceN.display(dark), style = PaceT.MonoBold.copy(fontSize = 16.sp), maxLines = 1
+            )
         }
         if (onSettings != null) {
             HeaderAction(onSettings, "设置") {
@@ -149,7 +148,7 @@ fun V4AppBar(
 fun V4Card(
     dark: Boolean,
     modifier: Modifier = Modifier,
-    radius: Dp = 24.dp,
+    radius: Dp = PaceN.CardRadius,
     padding: Dp = 16.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -172,7 +171,7 @@ fun V4SectionLabel(text: String, right: String? = null, onRight: (() -> Unit)? =
         Text(text.uppercase(), color = c.onBackgroundVariant, style = PaceT.LabelBold, modifier = Modifier.weight(1f))
         if (!right.isNullOrEmpty()) {
             Text(
-                right.uppercase(), color = if (onRight != null) PaceN.interactive(dark) else c.onBackgroundVariant,
+                right.uppercase(), color = if (onRight != null) c.onBackground else c.onBackgroundVariant,
                 style = PaceT.Label,
                 modifier = Modifier.then(
                     if (onRight != null) Modifier.elasticPress().clip(RoundedCornerShape(8.dp))
@@ -261,9 +260,10 @@ fun V4Tile(
     padding: Dp = 10.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(PaceN.BlockRadius)
     Column(
-        modifier.clip(shape).background(PaceN.raised(dark)).padding(padding),
+        modifier.clip(shape).background(PaceN.raised(dark))
+            .border(1.dp, PaceN.border(dark), shape).padding(padding),
         content = content
     )
 }
@@ -549,13 +549,12 @@ fun V4ScoreRing(score: Int?, status: String, size: Dp = 84.dp) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (fraction == null) {
-                Text("—", color = c.onBackground, style = PaceT.DisplaySmall)
+                Text("—", color = c.onBackgroundVariant, style = PaceT.Mono.copy(fontSize = 24.sp), maxLines = 1)
             } else {
                 // Hero numeral: Doto dot-matrix at 36sp (the display face never drops below that).
                 Text(label, color = PaceN.display(dark), style = PaceT.DisplaySmall, maxLines = 1)
             }
-            Text("恢复分", color = c.onBackgroundVariant, fontSize = 10.sp,
-                fontFamily = PaceMono, letterSpacing = .8.sp)
+            Text("恢复分", color = c.onBackgroundVariant, style = PaceT.Mono.copy(fontSize = 10.sp, letterSpacing = 0.04.em))
         }
     }
 }

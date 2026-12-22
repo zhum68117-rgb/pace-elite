@@ -90,7 +90,7 @@ internal fun PaceChoiceChip(
 ) {
     val c = MiuixTheme.colorScheme
     val dark = c.onBackground.luminance() > .5f
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(50)
     val inkFill by animateColorAsState(if (selected) PaceN.display(dark) else Color.Transparent, tween(180), label = "Chip fill")
     val ink by animateColorAsState(if (selected) PaceN.bg(dark) else c.onBackgroundVariant, tween(180), label = "Chip ink")
     val line by animateColorAsState(if (selected) PaceN.display(dark) else PaceN.borderVisible(dark), tween(180), label = "Chip line")
@@ -122,8 +122,8 @@ internal fun PaceSegmentedChoice(
 ) {
     val c = MiuixTheme.colorScheme
     val dark = c.onBackground.luminance() > .5f
-    val trackShape = RoundedCornerShape(12.dp)
-    val itemShape = RoundedCornerShape(9.dp)
+    val trackShape = RoundedCornerShape(8.dp)
+    val itemShape = RoundedCornerShape(6.dp)
     Row(
         modifier.fillMaxWidth().clip(trackShape)
             .border(1.dp, PaceN.borderVisible(dark), trackShape)

@@ -11,6 +11,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.min
@@ -25,32 +26,41 @@ import kotlin.math.min
 internal object PaceN {
     /* Dark */
     val Black = Color(0xFF000000)
-    val Surface = Color(0xFF111111)
-    val Raised = Color(0xFF1A1A1A)
-    val Border = Color(0xFF222222)
-    val BorderVisible = Color(0xFF333333)
-    val DisabledDark = Color(0xFF666666)
-    val SecondaryDark = Color(0xFF999999)
-    val PrimaryDark = Color(0xFFE8E8E8)
+    val Surface = Color(0xFF0C0C0C)
+    val Raised = Color(0xFF171717)
+    val Border = Color(0xFF262626)
+    val BorderVisible = Color(0xFF3A3A3A)
+    val DisabledDark = Color(0xFF5A5A5A)
+    val SecondaryDark = Color(0xFF8C8C8C)
+    val PrimaryDark = Color(0xFFEDEDED)
     val DisplayDark = Color(0xFFFFFFFF)
 
     /* Light */
-    val Paper = Color(0xFFF5F5F5)
+    val Paper = Color(0xFFF2F2F2)
     val Card = Color(0xFFFFFFFF)
-    val RaisedLight = Color(0xFFF0F0F0)
-    val BorderLight = Color(0xFFE8E8E8)
-    val BorderVisibleLight = Color(0xFFCCCCCC)
-    val DisabledLight = Color(0xFF999999)
-    val SecondaryLight = Color(0xFF666666)
-    val PrimaryLight = Color(0xFF1A1A1A)
+    val RaisedLight = Color(0xFFEDEDED)
+    val BorderLight = Color(0xFFE2E2E2)
+    val BorderVisibleLight = Color(0xFFCFCFCF)
+    val DisabledLight = Color(0xFF9A9A9A)
+    val SecondaryLight = Color(0xFF585A5A)
+    val PrimaryLight = Color(0xFF1C1C1C)
     val DisplayLight = Color(0xFF000000)
 
-    /* Signal colours — identical across modes */
+    /* Signal colours — accent red is for genuine signals only. */
     val Accent = Color(0xFFD71921)
+    val AccentTextDark = Color(0xFFFF4438)
+    val AccentTextLight = Color(0xFFC2141C)
     val Success = Color(0xFF4A9E5C)
     val Warning = Color(0xFFD4A843)
-    val InteractiveDark = Color(0xFF5B9BF6)
-    val InteractiveLight = Color(0xFF007AFF)
+    val InteractiveDark = Color(0xFFEDEDED)
+    val InteractiveLight = Color(0xFF1C1C1C)
+
+    /* Layout rhythm: 4dp base grid, sticky header 58dp. */
+    val HeaderHeight = 58.dp
+    val PageTop = 72.dp
+    val CardRadius = 8.dp
+    val ControlRadius = 6.dp
+    val BlockRadius = 6.dp
 
     fun bg(dark: Boolean) = if (dark) Black else Paper
     fun surface(dark: Boolean) = if (dark) Surface else Card
@@ -61,9 +71,12 @@ internal object PaceN {
     fun secondary(dark: Boolean) = if (dark) SecondaryDark else SecondaryLight
     fun primaryText(dark: Boolean) = if (dark) PrimaryDark else PrimaryLight
     fun display(dark: Boolean) = if (dark) DisplayDark else DisplayLight
-    fun interactive(dark: Boolean) = if (dark) InteractiveDark else InteractiveLight
+    fun interactive(dark: Boolean) = display(dark)
+    /** Foreground signal red: brightened on dark, darkened on light. */
+    fun accentText(dark: Boolean) = if (dark) AccentTextDark else AccentTextLight
     /** The single red — use once per screen. */
     fun accent(dark: Boolean) = Accent
+    fun muted(dark: Boolean) = if (dark) Color(0xFF5A5A5A) else Color(0xFF9A9A9A)
     /** Ink-filled surfaces: white in dark mode, black in light mode. */
     fun ink(dark: Boolean) = display(dark)
 }
@@ -108,8 +121,12 @@ internal object PaceT {
     val Subheading = TextStyle(fontFamily = SpaceGrotesk, fontSize = 18.sp, fontWeight = FontWeight.Medium)
     val PageTitle = TextStyle(fontFamily = SpaceGrotesk, fontSize = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.02).em, lineHeight = 34.sp)
     /** Display numerals — Doto, 36sp+ only. */
-    val Display = TextStyle(fontFamily = DotoFont, fontWeight = FontWeight.Bold, fontSize = 44.sp, letterSpacing = (-0.02).em, lineHeight = 46.sp)
-    val DisplaySmall = TextStyle(fontFamily = DotoFont, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 38.sp)
+    // Doto stays at regular weight so adjacent round dots remain separate.
+    val Display = TextStyle(fontFamily = DotoFont, fontWeight = FontWeight.Normal, fontSize = 44.sp, letterSpacing = (-0.02).em, lineHeight = 46.sp)
+    val DisplaySmall = TextStyle(fontFamily = DotoFont, fontWeight = FontWeight.Normal, fontSize = 36.sp, lineHeight = 38.sp)
+
+    /** 10sp ALL-CAPS mono micro-label. */
+    val Micro = TextStyle(fontFamily = SpaceMono, fontWeight = FontWeight.Normal, fontSize = 10.sp, letterSpacing = 0.10.em)
 }
 
 /** 5×7 dot-matrix glyphs used as a fallback for the in-app dot numerals. */

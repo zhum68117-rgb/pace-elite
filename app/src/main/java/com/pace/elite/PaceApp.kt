@@ -121,12 +121,12 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         "light" -> false
         else -> systemDark
     }
-    val interactive = PaceN.interactive(dark)
+    val ink = PaceN.display(dark)
     val scheme = if (dark) darkColorScheme(
-        primary = interactive,
-        onPrimary = Color(0xFF06143D),
-        primaryVariant = interactive,
-        primaryContainer = Color(0xFF1B2A5E),
+        primary = ink,
+        onPrimary = PaceN.bg(dark),
+        primaryVariant = ink,
+        primaryContainer = PaceN.Raised,
         background = PaceN.Black,
         onBackground = PaceN.PrimaryDark,
         onBackgroundVariant = PaceN.SecondaryDark,
@@ -137,10 +137,10 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         outline = PaceN.Border,
         dividerLine = PaceN.Border
     ) else lightColorScheme(
-        primary = interactive,
-        onPrimary = Color.White,
-        primaryVariant = interactive,
-        primaryContainer = Color(0xFFE3EEFF),
+        primary = ink,
+        onPrimary = PaceN.bg(dark),
+        primaryVariant = ink,
+        primaryContainer = PaceN.RaisedLight,
         background = PaceN.Paper,
         onBackground = PaceN.PrimaryLight,
         onBackgroundVariant = PaceN.SecondaryLight,
@@ -335,18 +335,18 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         val route = stack.current
         val navigation = rememberPageTransition(route, stack.parent, ::back)
         // Hold page data until its exit animation finishes, including a cancelled back gesture.
-        LaunchedEffect(navigation.currentState, navigation.targetState, route) {
-            if (navigation.currentState == route && navigation.targetState == route) {
+        LaunchedEffect(navigation.transition.currentState, navigation.transition.targetState, route) {
+            if (navigation.transition.currentState == route && navigation.transition.targetState == route) {
                 if (!stack.containsPage("detail")) detailVisit = null
                 if (!stack.containsPage("healthMetric")) healthDetailKey = null
             }
         }
         // Nothing OS: no blur, no glass sampling — backdrops are no longer captured.
         CompositionLocalProvider(LocalRealGlass provides false) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(navigation.swipeModifier)) {
                 Box(Modifier.fillMaxSize().background(colors.background)) {
                     PaceBackground(Modifier.fillMaxSize(), dark, tab)
-                    navigation.AnimatedContent(
+                    navigation.transition.AnimatedContent(
                         modifier = Modifier.fillMaxSize().clipToBounds(),
                         transitionSpec = { paceTransform(header = false) },
                         contentKey = { it.key }
@@ -362,7 +362,7 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                                         onOpenProfile = { goPage("profile") }, onOpenTemplate = { goPage("template") },
                                         onOpenAi = { goPage("ai") }, onTheme = { store.setTheme(it) },
                                         onOpenData = { goPage("data") }, onOpenHrZones = { goPage("hrzones") },
-                                        onOpenTrainingStatus = { goPage("training") }
+                                        onOpenTrainingStatus = { goPage("training") }, onMessage = ::showToast
                                     )
                                     "health" -> V4HealthScreen(
                                         store, dark, backdrop, null, health,
@@ -504,18 +504,15 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                     }
                 }
                 Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                    .flatHeader(contentBackdrop, dark).padding(bottom = 12.dp).statusBarsPadding().height(62.dp)
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope { while (true) awaitPointerEvent() }
-                    }.padding(top = 3.dp, bottom = 5.dp)) {
-                    navigation.AnimatedContent(
+                    .flatHeader(contentBackdrop, dark).statusBarsPadding().height(PaceN.HeaderHeight)) {
+                    navigation.transition.AnimatedContent(
                         transitionSpec = { paceTransform(header = true) }, contentKey = { it.key }
                     ) { scene ->
                         PaceHeader(scene, dark, onBack = { if (stack.current == scene) back() },
                             onSettings = { if (stack.current == scene) goPage("settings") })
                     }
                 }
-                navigation.AnimatedVisibility(
+                navigation.transition.AnimatedVisibility(
                     visible = { it.root },
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                     enter = fadeIn(tween(200)),
@@ -637,8 +634,24 @@ private fun PaceHeader(scene: PaceRoute, dark: Boolean, onBack: () -> Unit, onSe
 
 @Composable
 internal fun PaceBackground(modifier: Modifier, dark: Boolean, tab: Int) {
-    // Nothing OS: a single flat paper tone. No wash, no gradient, no bloom.
-    Box(modifier.background(PaceN.bg(dark)))
+    // Nothing OS: a flat paper tone with a very sparse dot field that only shows in the gaps
+    // between opaque cards. No wash, no gradient, no bloom.
+    val dot = if (dark) Color.White.copy(alpha = .18f) else Color.Black.copy(alpha = .075f)
+    Canvas(modifier.background(PaceN.bg(dark))) {
+        val step = 112.dp.toPx()
+        val r = 1.15.dp.toPx()
+        var y = step * .5f
+        var row = 0
+        while (y < size.height) {
+            var x = step * .5f + if (row % 2 == 0) 0f else step * .5f
+            while (x < size.width) {
+                drawCircle(dot, r, Offset(x, y))
+                x += step
+            }
+            y += step
+            row++
+        }
+    }
 }
 
 @Composable
@@ -646,7 +659,7 @@ fun GlassBox(
     backdrop: LayerBackdrop?,
     dark: Boolean,
     modifier: Modifier = Modifier,
-    radius: Dp = 24.dp,
+    radius: Dp = PaceN.CardRadius,
     padding: Dp = 16.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -667,8 +680,7 @@ fun GlassPill(backdrop: LayerBackdrop?, dark: Boolean, content: @Composable () -
 private fun SectionTitle(text: String, modifier: Modifier = Modifier, right: String? = null, onRight: (() -> Unit)? = null) {
     val c = MiuixTheme.colorScheme
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(17.dp).clip(RoundedCornerShape(3.dp))
-            .background(Brush.verticalGradient(listOf(c.primary, PaceVisual.Aqua))))
+        Box(Modifier.width(4.dp).height(17.dp).background(PaceN.display(c.onBackground.luminance() > .5f)))
         Spacer(Modifier.width(9.dp))
         Text(text, color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         if (right != null) Text(right, color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium,
@@ -845,7 +857,7 @@ private fun TrainScreen(
     val profile = store.profile()
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).pullRebound(),
-        contentPadding = PaddingValues(top = 74.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(top = PaceN.PageTop, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (week == null) {
@@ -854,22 +866,26 @@ private fun TrainScreen(
         }
         item {
             val upcoming = todayIso < profile.startDate
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(week.label, color = c.onBackground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${profile.goalDayTitle} ${profile.goalDate}", color = c.onBackgroundVariant, fontSize = 11.sp)
+            Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 4.dp)) {
+                    Text(week.label.uppercase(), color = c.onBackgroundVariant, style = PaceT.LabelBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(3.dp))
+                    Text("${profile.goalDayTitle} ${profile.goalDate}", color = PaceN.display(dark),
+                        style = PaceT.Subheading.copy(fontSize = 20.sp), fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PaceButton(if (upcoming) "首日" else "今天", filled = false) {
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaceButton(if (upcoming) "首日" else "今天", Modifier.weight(1f), filled = false) {
                         onSelectIso(if (upcoming) profile.startDate else todayIso)
                     }
-                    PaceButton("上一周", filled = false, enabled = weekIndex > 0) { onSelectWeek(weekIndex - 1) }
-                    PaceButton("下一周", filled = false, enabled = weekIndex < weeks.lastIndex) { onSelectWeek(weekIndex + 1) }
+                    PaceButton("上一周", Modifier.weight(1f), filled = false, enabled = weekIndex > 0) { onSelectWeek(weekIndex - 1) }
+                    PaceButton("下一周", Modifier.weight(1f), filled = false, enabled = weekIndex < weeks.lastIndex) { onSelectWeek(weekIndex + 1) }
                 }
             }
         }
         item {
-            GlassBox(backdrop, dark, padding = 9.dp) {
+            V4Card(dark, padding = 8.dp) {
                 PaceWeekStrip(week, day.iso, store, dark, onSelectIso)
             }
         }
@@ -1352,23 +1368,20 @@ private fun SettingRow(title: String, subtitle: String, onClick: () -> Unit) {
 
 @Composable
 private fun Modifier.dialogPanelShape(dark: Boolean): Modifier {
-    val shape = RoundedCornerShape(26.dp)
-    val bg = Brush.verticalGradient(
-        if (dark) listOf(Color(0xFF202A38), Color(0xFF121923))
-        else listOf(Color(0xFFFEFFFF), Color(0xFFF1F6FD))
-    )
-    return this.clip(shape).background(bg).border(1.dp, if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.9f), shape)
+    val shape = RoundedCornerShape(PaceN.CardRadius)
+    return this.clip(shape).background(PaceN.surface(dark)).border(1.dp, PaceN.borderVisible(dark), shape)
 }
 
 @Composable
 private fun DialogShell(dark: Boolean, onDismiss: () -> Unit, title: String, content: @Composable ColumnScope.() -> Unit) {
     val c = MiuixTheme.colorScheme
-    val backProgress by rememberPredictiveDismissProgress(onDismiss)
+    val dismiss = rememberPredictiveDismiss(onDismiss)
+    val backProgress by dismiss.progress
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val progress = backProgress
         Box(
-            Modifier.fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.42f * (1f - progress * .32f)))
+            Modifier.fillMaxSize().then(dismiss.swipeModifier)
+                .background(Color.Black.copy(alpha = 0.62f * (1f - progress * .30f)))
                 .clickable { onDismiss() },
             contentAlignment = Alignment.Center
         ) {
@@ -1376,17 +1389,23 @@ private fun DialogShell(dark: Boolean, onDismiss: () -> Unit, title: String, con
                 Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(max = 720.dp)
                     .graphicsLayer {
                         val p = progress.coerceIn(0f, 1f)
-                        scaleX = 1f - p * .085f
-                        scaleY = 1f - p * .085f
-                        alpha = 1f - p * .30f
+                        scaleX = 1f - p * .045f
+                        scaleY = 1f - p * .045f
+                        alpha = 1f - p * .25f
                     }
                     .dialogPanelShape(dark).clickable {}.verticalScroll(rememberScrollState()).padding(18.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, color = c.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text("关闭", color = c.primary, fontSize = 13.sp, modifier = Modifier.clickable { onDismiss() }.padding(6.dp))
+                    Text(title, color = PaceN.display(dark), style = PaceT.Subheading, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(PaceN.ControlRadius))
+                            .border(1.dp, PaceN.borderVisible(dark), RoundedCornerShape(PaceN.ControlRadius))
+                            .clickable { onDismiss() }.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text("关闭", color = c.onBackground, style = PaceT.Label)
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 content()
             }
         }
@@ -1396,16 +1415,18 @@ private fun DialogShell(dark: Boolean, onDismiss: () -> Unit, title: String, con
 @Composable
 private fun FormField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, keyboardType: KeyboardType = KeyboardType.Text, singleLine: Boolean = true) {
     val c = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
+    val dark = c.onBackground.luminance() > .5f
+    val shape = RoundedCornerShape(PaceN.ControlRadius)
     Column(modifier.padding(vertical = 5.dp)) {
-        Text(label, color = c.onBackgroundVariant, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+        Text(label.uppercase(), color = c.onBackgroundVariant, style = PaceT.Label, modifier = Modifier.padding(bottom = 5.dp))
         BasicTextField(
             value = value,
             onValueChange = onChange,
             singleLine = singleLine,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            textStyle = TextStyle(color = c.onBackground, fontSize = 14.sp),
-            modifier = Modifier.fillMaxWidth().clip(shape).background(c.surfaceContainerHigh.copy(alpha = 0.5f)).border(1.dp, c.outline.copy(alpha = 0.45f), shape).padding(horizontal = 12.dp, vertical = 10.dp)
+            textStyle = PaceT.Mono.copy(color = c.onBackground, fontSize = 14.sp),
+            modifier = Modifier.fillMaxWidth().clip(shape).background(PaceN.raised(dark))
+                .border(1.dp, c.outline, shape).padding(horizontal = 12.dp, vertical = 10.dp)
         )
     }
 }
@@ -2144,34 +2165,16 @@ private fun GarminLoginDialog(onDismiss: () -> Unit, onTicket: (String) -> Unit)
     var loginError by remember { mutableStateOf<String?>(null) }
     val colors = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var backProgress by remember { mutableFloatStateOf(0f) }
-    rememberSystemPredictiveBack(
-        enabled = true,
-        onProgress = { p -> backProgress = p.coerceIn(0f, 1f) },
-        onCancel = {
-            scope.launch {
-                animate(backProgress, 0f, animationSpec = spring(dampingRatio = .86f, stiffness = 420f)) { value, _ ->
-                    backProgress = value
-                }
-            }
-        },
-        onInvoked = {
-            scope.launch {
-                animate(backProgress, 1f, animationSpec = tween(110)) { value, _ -> backProgress = value }
-                onDismiss()
-            }
-        }
-    )
+    val dismiss = rememberPredictiveDismiss(onDismiss)
+    val backProgress by dismiss.progress
     Box(
-        Modifier.fillMaxSize()
+        Modifier.fillMaxSize().then(dismiss.swipeModifier)
             .graphicsLayer {
                 val p = backProgress.coerceIn(0f, 1f)
-                scaleX = 1f - p * .045f
-                scaleY = 1f - p * .045f
-                translationX = p * size.width * .22f
-                shape = RoundedCornerShape((p * 26f).dp)
-                clip = true
-                shadowElevation = p * 14.dp.toPx()
+                scaleX = 1f - p * .03f
+                scaleY = 1f - p * .03f
+                translationX = p * size.width * .18f
+                alpha = 1f - p * .12f
             }
             .background(colors.background)
     ) {
