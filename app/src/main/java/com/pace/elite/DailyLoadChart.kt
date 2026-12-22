@@ -33,10 +33,10 @@ import java.util.Locale
 import kotlin.math.*
 
 internal enum class LoadKind(val label: String, val light: Color, val dark: Color) {
-    LOW("低强度有氧", Color(0xFF17A9C3), Color(0xFF63D7E6)),
-    HIGH("高强度有氧", Color(0xFFEE8524), Color(0xFFFF9A39)),
-    ANAEROBIC("无氧", Color(0xFF9166E7), Color(0xFFAC8BFF)),
-    UNKNOWN("未知", Color(0xFF929CAA), Color(0xFFA0A6AE));
+    LOW("低强度有氧", Color(0xFF1A1A1A), Color(0xFFE8E8E8)),
+    HIGH("高强度有氧", Color(0xB31A1A1A), Color(0xB3E8E8E8)),
+    ANAEROBIC("无氧", Color(0x801A1A1A), Color(0x80E8E8E8)),
+    UNKNOWN("未知", Color(0x591A1A1A), Color(0x59E8E8E8));
 
     fun tint(isDark: Boolean) = if (isDark) dark else light
 }

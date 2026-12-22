@@ -11,6 +11,19 @@
 - **恢复记录**：每日填写静息心率、HRV、疼痛、主观疲劳、睡眠质量、备注
 - **健康 / 活动详情**：心率、配速、训练负荷、肌群热图、力量训练动作
 
+## 3.14.0 变更
+
+**Nothing OS 4.x 风格全量重构（全部界面统一重做）**
+
+- **设计令牌**（`PaceNothing.kt`）：深色为基准 OLED 纯黑 `#000000`、卡片 `#111111`、抬升 `#1A1A1A`、描边 `#222222 / #333333`、次要文字 `#999999`、主文字 `#E8E8E8`；浅色为纸白 `#F5F5F5` + `#FFFFFF` 卡片；唯一强调色 Nothing Red `#D71921`（每屏最多一个红色信号：激活态 / 警示 / 破坏性操作）。
+- **字体**（OFL 开源，随包内置，许可见 `licenses/`）：Space Grotesk 做正文 / UI，Space Mono 做全大写标签与数据（加宽字距），Doto 点阵字体只用于 ≥36sp 的展示数字（恢复分仪表）；中文回退系统字体。
+- **图标**：统一 24×24 单线图标，1.5 描边、圆头、无填充；返回按钮为 40dp 圆形 + 细箭头。
+- **组件**：1px 描边平面卡片（无阴影 / 无渐变 / 无模糊）；白墨胶囊主按钮 + 描边次按钮；反色分段控件；方形分段的进度条（2dp 缝）；点阵刻度仪表；描边 chip / 状态点。
+- **底部导航**：全宽纸面 + 顶部 1px 细线；`HOME / TRAIN / COACH / ME` 全大写 Space Mono；激活项 = 显示色 + 单个红色信号点；未激活为禁用灰。
+- **动效**：统一 `cubic-bezier(.25,.1,.25,1)` ease-out，去掉弹簧 / 回弹。
+- **移除**：实时玻璃、模糊、渐变、光晕、流光 Tab 等旧装饰；设置页移除「实时玻璃」开关。
+- 预测性返回（直连系统 `OnBackAnimationCallback`）与全部业务逻辑保持 3.13.0；187 项 JVM 单元测试通过；已在 Android 17（API 37.2）模拟器核对浅色 / 深色主题与主要页面。
+
 ## 3.13.0 变更
 
 - **预测性返回直连系统窗口**：新增 `PaceBack.kt`，直接向 `OnBackInvokedDispatcher` 注册 Android 14+ 的 `OnBackAnimationCallback`，页面、顶栏、底部导航和 Garmin 登录叠层共享同一手势进度（拖动跟手、取消回弹、松手完成）；不再依赖 androidx.navigationevent 中间层，Android 13 用 `BackHandler` 兜底。
@@ -51,8 +64,8 @@
 
 ## 下载安装包
 
-- 最新 APK：[`dist/PaceElite-v3.13.0.apk`](dist/PaceElite-v3.13.0.apk)（48.5 MB，debug 签名）
-- SHA-256：`11a5cdd01455b231946230e784ec00dbfd6c2f7b23ac9103ef5c1d9d8177f57b`
+- 最新 APK：[`dist/PaceElite-v3.14.0.apk`](dist/PaceElite-v3.14.0.apk)（45.8 MB，debug 签名）
+- SHA-256：`3cb59000d89b68a4a8d18fc24d00cd1e42a85ec2992a101c7895d0256773b9b8`
 - 也可以在 [Releases](../../releases) 里下载
 
 ## 构建

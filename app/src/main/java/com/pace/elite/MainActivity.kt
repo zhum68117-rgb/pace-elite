@@ -11,6 +11,6 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val store = PaceStore(applicationContext)
         val garmin = GarminService(applicationContext)
-        setContent { PaceApp(store, garmin) }
+        setContent { PaceTypography { PaceApp(store, garmin) } }
     }
 }

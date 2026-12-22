@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -132,7 +133,7 @@ internal fun rememberPageTransition(
                     }
                 }
                 if (session.cancelled) {
-                    if (sought) state.animateTo(currentRoute, spring(dampingRatio = .86f, stiffness = 430f))
+                    if (sought) state.animateTo(currentRoute, tween(220, easing = PaceEase))
                 } else {
                     currentOnBack()
                 }
@@ -182,28 +183,31 @@ internal fun rememberPredictiveDismissProgress(onDismiss: () -> Unit): State<Flo
     return progressState
 }
 
+/** Nothing motion: one ease-out curve (cubic-bezier(.25,.1,.25,1)); no spring, no bounce. */
+private val PaceEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+
 internal fun AnimatedContentTransitionScope<PaceRoute>.paceTransform(header: Boolean): ContentTransform {
     val forward = initialState.forwardTo(targetState)
     val tabs = initialState.root && targetState.root
     val sign = if (forward) 1 else -1
-    val slide = spring<IntOffset>(dampingRatio = .87f, stiffness = if (tabs) 580f else 440f,
-        visibilityThreshold = IntOffset(1, 1))
+    val duration = when { header -> 300; tabs -> 240; else -> 320 }
+    val slide = tween<IntOffset>(durationMillis = duration, easing = PaceEase)
     if (header) {
         // Keep labels on separate sides of the moving edge even if a back swipe is held midway.
         return (slideInHorizontally(slide) { it * sign } togetherWith
             slideOutHorizontally(slide) { -it * sign }).using(null)
     }
-    val incoming = when { tabs -> .38f; forward -> 1f; else -> .26f }
-    val outgoing = when { tabs -> .38f; forward -> .26f; else -> 1f }
+    val incoming = when { tabs -> .30f; forward -> 1f; else -> .24f }
+    val outgoing = when { tabs -> .30f; forward -> .24f; else -> 1f }
     // Secondary screens carry their own background. Keep the top page opaque during a back drag.
     val enter = slideInHorizontally(slide) { (it * incoming).toInt() * sign } + when {
-        tabs -> fadeIn(tween(150, 12)) + scaleIn(spring(.68f, 565f), initialScale = .972f)
+        tabs -> fadeIn(tween(180, easing = PaceEase))
         forward -> EnterTransition.None
-        else -> fadeIn(tween(175), initialAlpha = .75f) + scaleIn(spring(.68f, 525f), initialScale = .945f)
+        else -> fadeIn(tween(200, easing = PaceEase), initialAlpha = .70f)
     }
     val exit = slideOutHorizontally(slide) { -(it * outgoing).toInt() * sign } + when {
-        tabs -> fadeOut(tween(122)) + scaleOut(tween(155), targetScale = .984f)
-        forward -> fadeOut(tween(145), targetAlpha = .75f) + scaleOut(tween(205), targetScale = .949f)
+        tabs -> fadeOut(tween(160, easing = PaceEase))
+        forward -> fadeOut(tween(160, easing = PaceEase), targetAlpha = .80f)
         else -> ExitTransition.None
     }
     // Every entry keeps the same stacking order on push, pop and cancelled back.
@@ -213,81 +217,41 @@ internal fun AnimatedContentTransitionScope<PaceRoute>.paceTransform(header: Boo
 
 internal val LocalRealGlass = staticCompositionLocalOf { true }
 
-/** Capture only already-rendered layers. Text and controls are drawn after the material. */
+/**
+ * Nothing OS surface: a flat paper block with a 1dp hairline. No blur, no gradient, no shadow.
+ * Kept under the old name so every call-site keeps its signature.
+ */
 @Composable
 internal fun Modifier.paceGlass(
     source: LayerBackdrop?, dark: Boolean, radius: Dp, floating: Boolean = false
-): Modifier {
-    val shape = remember(radius) { GlassShape(radius) }
-    val enabled = LocalRealGlass.current && source != null
-    val style = remember(dark) {
-        val base = GlassDefaults.style(dark)
-        base.copy(refract = GlassRefract(1.42f), edge = base.edge.copy(width = 15f, thickness = 16f))
-    }
-    val material = remember(dark, floating) {
-        GlassMaterial(
-            blurRadius = if (floating) 20.dp else 12.dp,
-            first = GlassColorLayer(
-                if (dark) Color(0xFF0C1016).copy(alpha = if (floating) .84f else .58f)
-                else Color.White.copy(alpha = if (floating) .84f else .64f),
-                GlassColorBlendMode.SrcOver
-            )
-        )
-    }
-    val fallback = Modifier.clip(shape).background(if (dark) Color(0xFF14181F) else Color(0xFFF6F7FA))
-    val surface = if (enabled) glassPanel(
-        backdrop = source, shape = shape, style = style, material = material, shading = true,
-        shadow = if (floating) GlassShadows.Regular else null, fallback = fallback
-    ) else then(fallback)
-    return surface.clip(shape).border(.7.dp, paceEdge(dark), shape)
-}
+): Modifier = paceSurface(dark, radius)
 
-internal fun paceEdge(dark: Boolean): Brush = if (dark)
-    Brush.linearGradient(listOf(Color(0x38E4EBF5), Color(0x162A3340), Color(0x1C4A5668), Color(0x18E4EBF5)))
-else Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xC8FFFFFF), Color(0xB8D4DAE3), Color(0xD6FFFFFF)))
+internal fun paceEdge(dark: Boolean): Brush = SolidColor(PaceN.border(dark))
 
-/**
- * Nothing-OS inspired flat paper block: a quiet tonal fill with no shadow and no outline.
- * Separation comes from whitespace and radius rather than elevation.
- */
+/** Paper block: flat fill + hairline stroke. Hierarchy comes from spacing, not elevation. */
 internal fun Modifier.paceSurface(dark: Boolean, radius: Dp): Modifier {
     val shape = RoundedCornerShape(radius)
-    val fill = if (dark) listOf(Color(0xFF101216), Color(0xFF0D0F13))
-    else listOf(Color(0xFFFFFFFF), Color(0xFFFDFDFE))
-    return this.clip(shape).background(Brush.verticalGradient(fill))
+    val fill = PaceN.surface(dark)
+    val line = PaceN.border(dark)
+    return this.clip(shape).background(fill).border(1.dp, line, shape)
 }
 
-/** Monochrome hardware-style actions: ink fill for primary, hairline outline for secondary. */
+/** Nothing hardware actions: ink pill for primary, hairline outline for secondary. Flat, no shadow. */
 internal fun Modifier.paceAction(primary: Boolean, enabled: Boolean, dark: Boolean): Modifier {
     val shape = RoundedCornerShape(50)
     val fill = when {
-        !enabled -> listOf(
-            if (dark) Color(0xFF1B1E24) else Color(0xFFECEEF1),
-            if (dark) Color(0xFF1B1E24) else Color(0xFFECEEF1)
-        )
-        primary && dark -> listOf(Color(0xFFF5F6F9), Color(0xFFE4E7ED))
-        primary -> listOf(Color(0xFF1A1C21), Color(0xFF0B0C0F))
-        dark -> listOf(Color(0xFF121418), Color(0xFF121418))
-        else -> listOf(Color(0xFFFFFFFF), Color(0xFFFFFFFF))
+        !enabled -> PaceN.raised(dark)
+        primary -> PaceN.display(dark)
+        else -> Color.Transparent
     }
-    val edge = when {
-        primary -> Brush.verticalGradient(listOf(
-            Color.White.copy(alpha = if (dark) .30f else .14f),
-            Color.White.copy(alpha = if (dark) .06f else .0f)
-        ))
-        else -> Brush.verticalGradient(listOf(
-            if (dark) Color(0xFF2C3038) else Color(0xFFD7DAE0),
-            if (dark) Color(0xFF23262C) else Color(0xFFE4E6EA)
-        ))
+    val line = when {
+        !enabled -> PaceN.border(dark)
+        primary -> Color.Transparent
+        else -> PaceN.borderVisible(dark)
     }
-    val shadowModifier = if (enabled && primary) this.shadow(
-        6.dp, shape, clip = false,
-        ambientColor = Color.Black.copy(alpha = if (dark) .30f else .16f),
-        spotColor = Color.Black.copy(alpha = if (dark) .30f else .20f)
-    ) else this
-    return shadowModifier.elasticPress(enabled, .05f).clip(shape)
-        .background(Brush.linearGradient(fill))
-        .border(.8.dp, edge, shape)
+    return elasticPress(enabled, .05f).clip(shape)
+        .background(fill)
+        .border(1.dp, line, shape)
 }
 
 @Composable
@@ -296,29 +260,19 @@ internal fun PaceFeaturePanel(
     padding: Dp = 18.dp, onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val surface = modifier.fillMaxWidth().elasticPress(onClick != null, .016f).paceSurface(dark, 24.dp)
+    val surface = modifier.fillMaxWidth().elasticPress(onClick != null, .016f).paceSurface(dark, 22.dp)
     Column(
         surface.then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(padding),
         content = content
     )
 }
 
+/** Sticky top bar: solid paper + 1dp hairline; nothing floats over the list. */
 @Composable
 internal fun Modifier.flatHeader(source: LayerBackdrop?, dark: Boolean): Modifier {
-    val tint = if (dark) Color(0xFF0B0E13) else Color(0xFFF4F5F7)
-    val active = LocalRealGlass.current
-    // The effect and compositor must share the ramp. A uniform blur ignores progressiveGradient.
-    val ramp = ProgressiveBlur.Top.copy(curve = 1.25f)
-    val panel = if (active && source != null) drawBackdrop(
-        backdrop = source, shape = { RectangleShape },
-        effects = { progressiveBlur(22.dp.toPx(), gradient = ramp) },
-        progressiveGradient = ramp
-    ) else this
-    return panel.background(Brush.verticalGradient(
-        0f to tint.copy(alpha = .94f),
-        .50f to tint.copy(alpha = if (active) .76f else .90f),
-        .75f to tint.copy(alpha = if (active) .46f else .66f),
-        .93f to tint.copy(alpha = .055f),
-        1f to tint.copy(alpha = 0f)
-    ))
+    val tint = PaceN.bg(dark)
+    val line = PaceN.border(dark)
+    return this.background(tint).drawBehind {
+        drawLine(line, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
+    }
 }

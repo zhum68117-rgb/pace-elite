@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import kotlin.math.abs
@@ -78,58 +79,62 @@ fun V4AppBar(
 ) {
     val c = MiuixTheme.colorScheme
     @Composable fun HeaderAction(onClick: () -> Unit, description: String? = null, content: @Composable () -> Unit) {
+        // Circular 40dp surface button with a thin chevron (Nothing navigation spec).
         Box(
-            Modifier.size(40.dp).elasticPress(depth = .09f)
+            Modifier.size(40.dp).elasticPress(depth = .06f)
                 .clip(CircleShape)
-                .border(1.dp, c.outline.copy(alpha = .95f), CircleShape)
+                .background(PaceN.surface(dark))
+                .border(1.dp, PaceN.border(dark), CircleShape)
                 .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
                 .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
         ) { content() }
     }
     Row(
-        Modifier.fillMaxWidth().height(54.dp)
+        Modifier.fillMaxWidth().height(58.dp)
             .padding(start = if (onBack == null) 20.dp else 10.dp, end = if (onSettings == null) 20.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
             HeaderAction(onBack, "返回") {
-                Icon(BackIcon, contentDescription = null, tint = c.onBackground, modifier = Modifier.size(20.dp))
+                Canvas(Modifier.size(18.dp)) {
+                    val stroke = 1.6.dp.toPx()
+                    drawLine(c.onBackground,
+                        Offset(size.width * .62f, size.height * .18f),
+                        Offset(size.width * .30f, size.height * .50f), stroke, StrokeCap.Round)
+                    drawLine(c.onBackground,
+                        Offset(size.width * .30f, size.height * .50f),
+                        Offset(size.width * .62f, size.height * .82f), stroke, StrokeCap.Round)
+                }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
         }
         if (brand) {
-            PaceBrandMark(Modifier.size(38.dp), 12.dp)
-            Spacer(Modifier.width(11.dp))
+            PaceBrandMark(Modifier.size(36.dp), 9.dp)
+            Spacer(Modifier.width(12.dp))
         } else if (icon != null && onBack == null) {
-            PaceIconBadge(icon, size = 34.dp)
-            Spacer(Modifier.width(10.dp))
+            V4Icon(icon, c.onBackground, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                color = c.onBackground,
-                fontSize = if (onBack == null) 23.sp else 19.sp,
-                fontWeight = if (onBack == null) FontWeight.Bold else FontWeight.SemiBold,
-                letterSpacing = (-.4).sp,
+                color = PaceN.display(dark),
+                style = if (brand) PaceT.PageTitle else PaceT.PageTitle.copy(fontSize = 24.sp, lineHeight = 28.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrEmpty()) {
-                Text(subtitle, color = c.onBackgroundVariant, fontSize = 11.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = c.onBackgroundVariant, style = PaceT.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (brand) {
             val now = java.time.LocalDate.now()
-            Box(
-                Modifier.clip(RoundedCornerShape(50))
-                    .background(c.surfaceContainerHigh.copy(alpha = .72f))
-                    .padding(horizontal = 11.dp, vertical = 6.dp)
-            ) {
-                Text("${now.monthValue}月${now.dayOfMonth}日  周${"一二三四五六日"[now.dayOfWeek.value - 1]}",
-                    color = c.onBackgroundVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                    fontFamily = PaceMono, maxLines = 1)
+            Column(horizontalAlignment = Alignment.End) {
+                Text("${now.monthValue}.${now.dayOfMonth.toString().padStart(2, '0')}",
+                    color = PaceN.display(dark), style = PaceT.MonoBold.copy(fontSize = 15.sp), maxLines = 1)
+                Text("DAY ${now.dayOfWeek.value}",
+                    color = c.onBackgroundVariant, style = PaceT.Label.copy(fontSize = 9.sp), maxLines = 1)
             }
         }
         if (onSettings != null) {
@@ -145,7 +150,7 @@ fun V4Card(
     dark: Boolean,
     modifier: Modifier = Modifier,
     radius: Dp = 24.dp,
-    padding: Dp = 14.dp,
+    padding: Dp = 16.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) = GlassBox(null, dark, modifier, radius, padding, onClick, content)
@@ -153,26 +158,27 @@ fun V4Card(
 @Composable
 fun V4SectionLabel(text: String, right: String? = null, onRight: (() -> Unit)? = null, icon: V4IconKind? = null) {
     val c = MiuixTheme.colorScheme
+    val dark = c.onBackground.luminance() > 0.5f
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 20.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 28.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            V4Icon(icon, c.primary, Modifier.size(16.dp))
+            V4Icon(icon, c.onBackgroundVariant, Modifier.size(15.dp))
         } else {
-            PaceGlyphDots(Modifier.size(11.dp), tint = c.primary)
+            PaceGlyphDots(Modifier.size(9.dp), tint = c.onBackgroundVariant)
         }
         Spacer(Modifier.width(8.dp))
-        Text(text, color = c.onBackground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
-            letterSpacing = 1.1.sp, modifier = Modifier.weight(1f))
+        Text(text.uppercase(), color = c.onBackgroundVariant, style = PaceT.LabelBold, modifier = Modifier.weight(1f))
         if (!right.isNullOrEmpty()) {
             Text(
-                right, color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                right.uppercase(), color = if (onRight != null) PaceN.interactive(dark) else c.onBackgroundVariant,
+                style = PaceT.Label,
                 modifier = Modifier.then(
-                    if (onRight != null) Modifier.elasticPress().clip(RoundedCornerShape(50))
+                    if (onRight != null) Modifier.elasticPress().clip(RoundedCornerShape(8.dp))
                         .clickable(role = Role.Button, onClick = onRight)
                     else Modifier
-                ).padding(horizontal = 6.dp, vertical = 6.dp)
+                ).padding(horizontal = 4.dp, vertical = 6.dp)
             )
         }
     }
@@ -183,10 +189,10 @@ fun V4StatusPill(status: String, label: String? = null) {
     val c = MiuixTheme.colorScheme
     val dark = c.onBackground.luminance() > 0.5f
     val fg = when (status) {
-        "green" -> if (dark) Color(0xFF58D68D) else Color(0xFF12915E)
-        "amber" -> if (dark) Color(0xFFFFB74D) else Color(0xFFC77A00)
-        "red" -> if (dark) Color(0xFFFF7A6E) else Color(0xFFD4382F)
-        else -> c.primary
+        "green" -> PaceN.Success
+        "amber" -> PaceN.Warning
+        "red" -> PaceN.Accent
+        else -> c.onBackgroundVariant
     }
     val text = label ?: when (status) {
         "green" -> "绿灯 · 正常训练"
@@ -194,29 +200,28 @@ fun V4StatusPill(status: String, label: String? = null) {
         "red" -> "红灯 · 恢复优先"
         else -> "未评估"
     }
+    val shape = RoundedCornerShape(50)
     Row(
-        Modifier.clip(RoundedCornerShape(50))
-            .border(1.dp, c.outline.copy(alpha = .95f), RoundedCornerShape(50))
+        Modifier.clip(shape).border(1.dp, PaceN.borderVisible(dark), shape)
             .padding(start = 9.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(fg))
         Spacer(Modifier.width(6.dp))
-        Text(text, color = c.onBackground, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = c.onBackground, style = PaceT.Label.copy(letterSpacing = 0.04.em))
     }
 }
 
 @Composable
 fun V4TinyPill(text: String, color: Color? = null) {
     val c = MiuixTheme.colorScheme
+    val dark = c.onBackground.luminance() > 0.5f
     val fg = color ?: c.onBackgroundVariant
+    val shape = RoundedCornerShape(4.dp)
     Box(
-        Modifier.clip(RoundedCornerShape(50))
-            .border(1.dp, c.outline.copy(alpha = .95f), RoundedCornerShape(50))
-            .padding(horizontal = 9.dp, vertical = 4.dp)
+        Modifier.clip(shape).border(1.dp, PaceN.borderVisible(dark), shape).padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
-        Text(text, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Medium,
-            fontFamily = PaceMono, maxLines = 1)
+        Text(text.uppercase(), color = fg, style = PaceT.Label.copy(fontSize = 10.sp))
     }
 }
 
@@ -232,19 +237,20 @@ fun V4Button(
 ) {
     val c = MiuixTheme.colorScheme
     val fg = when {
-        !enabled -> c.onBackgroundVariant.copy(alpha = .60f)
-        primary -> if (dark) Color(0xFF0B0C0F) else Color.White
+        !enabled -> PaceN.disabled(dark)
+        primary -> PaceN.bg(dark)
         else -> c.onBackground
     }
     Box(
         modifier.defaultMinSize(minHeight = if (compact) 36.dp else 46.dp)
             .paceAction(primary, enabled, dark)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (compact) 13.dp else 18.dp, vertical = if (compact) 8.dp else 12.dp),
+            .padding(horizontal = if (compact) 14.dp else 20.dp, vertical = if (compact) 7.dp else 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = fg, fontSize = if (compact) 12.sp else 14.sp,
-            fontWeight = FontWeight.SemiBold, letterSpacing = .1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text.uppercase(), color = fg,
+            style = PaceT.Label.copy(fontSize = if (compact) 11.sp else 13.sp, letterSpacing = 0.06.em),
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -252,17 +258,12 @@ fun V4Button(
 fun V4Tile(
     modifier: Modifier = Modifier,
     dark: Boolean = false,
-    padding: Dp = 9.dp,
+    padding: Dp = 10.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val c = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
-    val tint = remember(dark) {
-        Brush.linearGradient(if (dark) listOf(Color(0xFF16191F), Color(0xFF13161B))
-            else listOf(Color(0xFFF4F5F7), Color(0xFFEFF1F4)))
-    }
     Column(
-        modifier.clip(shape).background(tint).padding(padding),
+        modifier.clip(shape).background(PaceN.raised(dark)).padding(padding),
         content = content
     )
 }
@@ -270,7 +271,7 @@ fun V4Tile(
 @Composable
 fun V4Divider() {
     val c = MiuixTheme.colorScheme
-    Box(Modifier.fillMaxWidth().height(1.dp).background(c.outline.copy(alpha = .55f)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.outline))
 }
 
 private fun niceNum(v: Float): String = when {
@@ -315,7 +316,7 @@ fun V4LineChart(
     val dark = c.onBackground.luminance() > 0.5f
     val gridColor = c.outline.copy(alpha = if (dark) 0.50f else 0.70f)
     val textColor = c.onBackgroundVariant
-    val green = if (dark) Color(0xFF7DDB8A) else Color(0xFF146C2E)
+    val green = c.primary
 
     val startPadding = if (showAxes) 34.dp else 3.dp
     val endPadding = if (showAxes) 12.dp else 8.dp
@@ -412,11 +413,7 @@ fun V4LineChart(
                 }
                 Triple(pts, line, area)
             }
-            val gradient = Brush.verticalGradient(
-                listOf(color.copy(alpha = if (dark) 0.34f else 0.24f), color.copy(alpha = 0f)),
-                startY = padT, endY = padT + h
-            )
-            val stroke = Stroke(width = if (showAxes) 2.6.dp.toPx() else 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val stroke = Stroke(width = if (showAxes) 2.dp.toPx() else 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             val axis = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.color = textColor.toArgb(); textSize = 9.sp.toPx(); textAlign = Paint.Align.LEFT
             }
@@ -462,7 +459,7 @@ fun V4LineChart(
 
                 for ((pts, line, area) in paths) {
                     if (pts.size > 1) {
-                        drawPath(area, gradient)
+                        // Nothing charts: a 2dp ink line, no area fill.
                         drawPath(line, color, style = stroke)
                     }
                     if (pts.size == 1 || (showAxes && showDots && valid.size <= 24)) {
@@ -526,53 +523,39 @@ private fun ringProgress(fraction: Float?): State<Float> {
 fun V4ScoreRing(score: Int?, status: String, size: Dp = 84.dp) {
     val c = MiuixTheme.colorScheme
     val dark = c.onBackground.luminance() > 0.5f
-    val (accent, highlight) = when (status) {
-        "green" -> if (dark) Color(0xFF52CD91) to Color(0xFF9EEDAA) else Color(0xFF0D925F) to Color(0xFF33CC88)
-        "amber" -> if (dark) Color(0xFFFFA142) to Color(0xFFFFDB74) else Color(0xFFCC7400) to Color(0xFFFFBB35)
-        "red" -> if (dark) Color(0xFFFF6565) to Color(0xFFFFA985) else Color(0xFFD93336) to Color(0xFFFF775D)
-        else -> c.primary to c.primary
+    val accent = when (status) {
+        "green" -> PaceN.Success
+        "amber" -> PaceN.Warning
+        "red" -> PaceN.Accent
+        else -> c.onBackgroundVariant
     }
-    val gradient = remember(accent, highlight) { Brush.linearGradient(listOf(highlight, accent)) }
     val fraction = score?.takeIf { it in 0..100 }?.div(100f)
     val progress = ringProgress(fraction)
-    Box(contentAlignment = Alignment.Center) {
+    val label = if (fraction == null) "—" else score.toString()
+    Box(contentAlignment = Alignment.Center,
+        modifier = Modifier.semantics { contentDescription = "恢复分 $label" }) {
         Canvas(Modifier.size(size)) {
-            val diameter = this.size.minDimension
-            val stroke = Stroke(diameter * .079f, cap = StrokeCap.Round)
-            val inset = diameter * .105f
-            val arcSize = Size(diameter - 2 * inset, diameter - 2 * inset)
-            val topLeft = Offset(inset, inset)
-            val track = c.onBackgroundVariant.copy(alpha = if (dark) .19f else .13f)
-            drawCircle(
-                Brush.radialGradient(listOf(accent.copy(alpha = if (dark) .10f else .075f), accent.copy(alpha = 0f)),
-                    center = center, radius = diameter * .52f),
-                diameter * .52f, center
-            )
-            drawCircle(track, diameter * .5f - inset, style = stroke)
-            val ticks = c.onBackgroundVariant.copy(alpha = .38f)
-            repeat(50) { index ->
-                rotate(index * 7.2f) {
-                    val major = index % 5 == 0
-                    drawLine(if (major) ticks else track,
-                        Offset(center.x, diameter * .011f), Offset(center.x, diameter * if (major) .049f else .031f),
-                        strokeWidth = diameter * if (major) .014f else .010f, cap = StrokeCap.Round)
-                }
-            }
+            val d = this.size.minDimension
             val value = if (fraction != null) progress.value.coerceIn(0f, 1f) else 0f
-            if (value > 0f) {
-                drawArc(accent.copy(alpha = if (dark) .14f else .10f), -90f, value * 360f, false,
-                    topLeft, arcSize, style = Stroke(stroke.width * 1.7f, cap = StrokeCap.Round))
-                drawArc(gradient, -90f, value * 360f, false, topLeft, arcSize, style = stroke)
-                rotate(value * 360f) {
-                    drawCircle(Color.White.copy(alpha = .92f), diameter * .019f, Offset(center.x, inset))
-                }
+            val count = 60
+            val ringRadius = d * .5f - d * .085f
+            val off = c.onBackgroundVariant.copy(alpha = .22f)
+            for (i in 0 until count) {
+                val a = (-90f + i * 360f / count) * (Math.PI / 180.0)
+                val p = Offset(center.x + (Math.cos(a) * ringRadius).toFloat(), center.y + (Math.sin(a) * ringRadius).toFloat())
+                val lit = fraction != null && (i + .5f) / count <= value
+                drawCircle(if (lit) accent else off, d * if (lit) .016f else .011f, p)
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (fraction == null) "—" else score.toString(), color = c.onBackground,
-                fontSize = if (size >= 96.dp) 28.sp else 23.sp, fontWeight = FontWeight.Bold,
-                fontFamily = PaceMono)
-            Text("恢复分", color = c.onBackgroundVariant, fontSize = 10.sp)
+            if (fraction == null) {
+                Text("—", color = c.onBackground, style = PaceT.DisplaySmall)
+            } else {
+                // Hero numeral: Doto dot-matrix at 36sp (the display face never drops below that).
+                Text(label, color = PaceN.display(dark), style = PaceT.DisplaySmall, maxLines = 1)
+            }
+            Text("恢复分", color = c.onBackgroundVariant, fontSize = 10.sp,
+                fontFamily = PaceMono, letterSpacing = .8.sp)
         }
     }
 }
@@ -580,6 +563,7 @@ fun V4ScoreRing(score: Int?, status: String, size: Dp = 84.dp) {
 @Composable
 fun V4MetricRing(value: Double?, range: Pair<Float, Float>, color: Color, size: Dp = 36.dp) {
     val c = MiuixTheme.colorScheme
+    val dark = c.onBackground.luminance() > 0.5f
     val span = range.second - range.first
     val fraction = if (value != null && value.isFinite() && span.isFinite() && span > 0f) {
         // Preserve the existing reference interval and its 35% margin at either end.
@@ -589,7 +573,7 @@ fun V4MetricRing(value: Double?, range: Pair<Float, Float>, color: Color, size: 
     Canvas(Modifier.size(size)) {
         val stroke = Stroke(3.4.dp.toPx(), cap = StrokeCap.Round)
         val inset = stroke.width / 2f
-        drawCircle(c.onBackgroundVariant.copy(alpha = .15f), this.size.minDimension / 2f - inset, style = stroke)
+        drawCircle(PaceN.border(dark), this.size.minDimension / 2f - inset, style = stroke)
         val p = if (fraction != null) progress.value.coerceIn(0f, 1f) else 0f
         if (p > 0f) {
             drawArc(color, -90f, 360f * p, false,
@@ -645,13 +629,10 @@ fun V4RouteMap(route: JSONArray, color: Color, dark: Boolean, modifier: Modifier
             val o = mapOff(p)
             if (idx == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
         }
-        drawPath(path, Color.Black.copy(alpha = 0.22f), style = Stroke(7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawPath(path, color, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         val first = mapOff(pts.first()); val last = mapOff(pts.last())
-        drawCircle(Color.White, 7.dp.toPx(), first)
-        drawCircle(Color(0xFF18A058), 5.dp.toPx(), first)
-        drawCircle(Color.White, 7.dp.toPx(), last)
-        drawCircle(Color(0xFFE53935), 5.dp.toPx(), last)
+        drawCircle(PaceN.Success, 5.dp.toPx(), first)
+        drawCircle(PaceN.Accent, 5.dp.toPx(), last)
     }
 }
 
@@ -671,9 +652,9 @@ private val backRegions by lazy { bodyRegions(V4BodyBack, true) }
 @Composable
 internal fun V4BodyHeatmap(report: StrengthReport, dark: Boolean, modifier: Modifier = Modifier) {
     val c = MiuixTheme.colorScheme
-    val none = if (dark) Color(0xFF303A4C) else Color(0xFFDCE4F0)
-    val main = if (dark) Color(0xFFFF8A80) else Color(0xFFE53935)
-    val second = if (dark) Color(0xFFFFC857) else Color(0xFFF9A825)
+    val none = PaceN.border(dark)
+    val main = PaceN.display(dark)
+    val second = PaceN.display(dark).copy(alpha = .45f)
 
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().height(210.dp)) {

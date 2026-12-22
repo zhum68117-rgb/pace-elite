@@ -42,7 +42,7 @@ fun v4HealthIcon(key: String): V4IconKind = when (key) {
 }
 
 /**
- * One cohesive stroke-icon family: 24×24 grid, 1.85-unit stroke, round caps and joins,
+ * Nothing iconography: monoline 24×24 grid, 1.5-unit stroke, round caps and joins, no fills.
  * generous corner radii and consistent optical weight. Every glyph is stroke-only so
  * icons stay crisp at 16–28dp in both light and dark theme.
  */
@@ -207,7 +207,7 @@ private fun iconPaths(kind: V4IconKind): List<Path> = V4IconParsed.getOrPut(kind
 }
 
 private const val V4IconGrid = 24f
-private const val V4IconStroke = 1.85f
+private const val V4IconStroke = 1.5f
 
 @Composable
 fun V4Icon(kind: V4IconKind, tint: Color, modifier: Modifier = Modifier, strokeWidth: Float = V4IconStroke) {

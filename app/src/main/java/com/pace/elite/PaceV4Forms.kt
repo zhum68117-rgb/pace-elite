@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -53,40 +54,31 @@ fun V4Field(
     placeholder: String = ""
 ) {
     val c = MiuixTheme.colorScheme
+    val dark = c.onBackground.luminance() > 0.5f
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(14.dp)
-    val fill by animateColorAsState(
-        if (focused) c.surfaceContainerHigh.copy(alpha = .76f) else c.surfaceContainerHigh.copy(alpha = .44f),
-        label = "Field fill"
-    )
+    val shape = RoundedCornerShape(8.dp)
     val line by animateColorAsState(
-        if (focused) c.primary else c.outline.copy(alpha = .62f),
+        if (focused) PaceN.display(dark) else PaceN.borderVisible(dark),
         label = "Field border"
     )
-    val lineWidth by animateDpAsState(if (focused) 1.25.dp else 1.dp, label = "Field border width")
-    Column(modifier.padding(vertical = 5.dp)) {
-        Row(
-            Modifier.padding(start = 2.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                label,
-                color = if (focused) c.primary else c.onBackgroundVariant,
-                fontSize = 12.sp,
-                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium
-            )
-        }
+    Column(modifier.padding(vertical = 6.dp)) {
+        Text(
+            label.uppercase(),
+            color = if (focused) PaceN.display(dark) else c.onBackgroundVariant,
+            style = PaceT.Label,
+            modifier = Modifier.padding(start = 1.dp, bottom = 6.dp)
+        )
         Box(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)
                 .clip(shape)
-                .background(fill)
-                .border(lineWidth, line, shape)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .border(1.dp, line, shape)
+                .padding(horizontal = 12.dp, vertical = 11.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             if (value.isEmpty() && placeholder.isNotEmpty()) {
-                Text(placeholder, color = c.onBackgroundVariant.copy(alpha = 0.56f), fontSize = 14.sp)
+                Text(placeholder, color = c.onBackgroundVariant.copy(alpha = 0.6f), fontSize = 14.sp,
+                    fontFamily = SpaceGrotesk)
             }
             BasicTextField(
                 value = value,
@@ -96,8 +88,9 @@ fun V4Field(
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 visualTransformation = if (keyboardType == KeyboardType.Password) androidx.compose.ui.text.input.PasswordVisualTransformation()
                     else androidx.compose.ui.text.input.VisualTransformation.None,
-                textStyle = TextStyle(color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp),
-                cursorBrush = SolidColor(c.primary),
+                textStyle = TextStyle(color = c.onBackground, fontFamily = SpaceMono, fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal, lineHeight = 20.sp),
+                cursorBrush = SolidColor(PaceN.display(dark)),
                 modifier = Modifier.fillMaxWidth()
             )
         }

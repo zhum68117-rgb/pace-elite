@@ -73,14 +73,14 @@ internal fun PaceReveal(open: Boolean, retainDraft: Boolean = false, content: @C
 internal fun FoldIndicator(open: Boolean) {
     val c = MiuixTheme.colorScheme
     val angle = animateFloatAsState(if (open) 180f else 0f, spring(.54f, 520f), label = "Fold chevron")
-    Box(Modifier.size(24.dp).pacePop(open, .06f).clip(CircleShape)
-        .background(c.surfaceContainerHigh.copy(alpha = .62f))
-        .border(.65.dp, c.outline.copy(alpha = .50f), CircleShape),
+    val shape = RoundedCornerShape(7.dp)
+    Box(Modifier.size(24.dp).pacePop(open, .06f).clip(shape)
+        .border(1.dp, c.outline, shape),
         contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(12.dp).graphicsLayer { rotationZ = angle.value }) {
+        Canvas(Modifier.size(11.dp).graphicsLayer { rotationZ = angle.value }) {
             val middle = Offset(size.width * .5f, size.height * .68f)
-            for (x in listOf(.12f, .88f)) drawLine(c.onBackgroundVariant, Offset(size.width * x, size.height * .32f),
-                middle, 1.7.dp.toPx(), StrokeCap.Round)
+            for (x in listOf(.10f, .90f)) drawLine(c.onBackground, Offset(size.width * x, size.height * .30f),
+                middle, 1.6.dp.toPx(), StrokeCap.Round)
         }
     }
 }

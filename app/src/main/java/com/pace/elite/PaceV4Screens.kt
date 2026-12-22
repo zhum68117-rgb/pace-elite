@@ -1,9 +1,11 @@
 package com.pace.elite
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -34,6 +36,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -58,11 +61,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val HEALTH_DEFS = listOf(
-    HealthDef("rhr", "静息心率", "静息", "bpm", 0, 40f to 55f, Color(0xFFE53935)),
-    HealthDef("hrv", "HRV", "HRV", "ms", 0, 55f to 95f, Color(0xFF18A058)),
-    HealthDef("sleepH", "睡眠时长", "睡眠", "h", 1, 7f to 9f, Color(0xFF8E5BD9)),
-    HealthDef("stress", "压力", "压力", "", 0, 0f to 35f, Color(0xFFF59E0B)),
-    HealthDef("sleepScore", "睡眠分数", "睡眠分", "", 0, 80f to 100f, Color(0xFF3B82F6))
+    HealthDef("rhr", "静息心率", "静息", "bpm", 0, 40f to 55f, PaceN.PrimaryDark),
+    HealthDef("hrv", "HRV", "HRV", "ms", 0, 55f to 95f, PaceN.PrimaryDark),
+    HealthDef("sleepH", "睡眠时长", "睡眠", "h", 1, 7f to 9f, PaceN.PrimaryDark),
+    HealthDef("stress", "压力", "压力", "", 0, 0f to 35f, PaceN.PrimaryDark),
+    HealthDef("sleepScore", "睡眠分数", "睡眠分", "", 0, 80f to 100f, PaceN.PrimaryDark)
 )
 
 data class HealthDef(
@@ -70,13 +73,7 @@ data class HealthDef(
     val digits: Int, val defaultRange: Pair<Float, Float>, val color: Color
 )
 
-private fun healthColor(key: String, dark: Boolean): Color = when (key) {
-    "rhr" -> if (dark) Color(0xFFFF8A80) else Color(0xFFE53935)
-    "hrv" -> if (dark) Color(0xFF7DDB8A) else Color(0xFF188038)
-    "sleepH" -> if (dark) Color(0xFFC4A7FF) else Color(0xFF8E5BD9)
-    "stress" -> if (dark) Color(0xFFFFC857) else Color(0xFFF59E0B)
-    else -> if (dark) Color(0xFFA8C7FA) else Color(0xFF3B82F6)
-}
+private fun healthColor(key: String, dark: Boolean): Color = PaceN.display(dark)
 
 private fun v4Dp(value: Float, digits: Int): String = String.format(Locale.US, "%.${digits}f", value)
 
@@ -142,14 +139,7 @@ private fun v4CatChar(cat: String): String = when (cat) {
     "strength" -> "力"; "walk" -> "走"; "swim" -> "泳"; "yoga" -> "瑜"; else -> "运"
 }
 
-private fun v4CatColor(cat: String, dark: Boolean): Color = when (cat) {
-    "run", "treadmill" -> if (dark) Color(0xFFA8C7FA) else Color(0xFF0B57D0)
-    "elliptical" -> if (dark) Color(0xFF7DDB8A) else Color(0xFF188038)
-    "bike" -> if (dark) Color(0xFFFFC857) else Color(0xFFE8710A)
-    "strength" -> if (dark) Color(0xFFFF8A80) else Color(0xFFC5221F)
-    "swim" -> if (dark) Color(0xFF8FE5F5) else Color(0xFF0288A8)
-    else -> if (dark) Color(0xFFC4A7FF) else Color(0xFF6B4FD8)
-}
+private fun v4CatColor(cat: String, dark: Boolean): Color = PaceN.display(dark)
 
 private fun v4ActStart(act: JSONObject): String = act.optString("start", "").ifEmpty { act.optString("date", "") }
 
@@ -182,52 +172,29 @@ internal fun V4Chips(options: List<Pair<String, String>>, selected: String, onSe
 @Composable
 private fun V4RangeChips(selected: Int, onSelect: (Int) -> Unit) {
     val c = MiuixTheme.colorScheme
+    val dark = c.onBackground.luminance() > 0.5f
     val ranges = listOf(1, 7, 14, 30)
-    val indicator = animateFloatAsState(
-        targetValue = ranges.indexOf(selected).toFloat(),
-        animationSpec = spring(dampingRatio = .68f, stiffness = 410f),
-        label = "healthRangeIndicator"
-    )
-
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.matchParentSize().padding(vertical = 6.dp).clip(CircleShape)
-                .background(c.surfaceContainerHigh.copy(alpha = 0.38f))
-                .border(.7.dp, c.outline.copy(alpha = 0.48f), CircleShape)
-                .drawBehind {
-                    val segmentWidth = size.width / ranges.size
-                    val position = indicator.value.coerceIn(0f, ranges.lastIndex.toFloat())
-                    val segment = if (layoutDirection == LayoutDirection.Ltr) position else ranges.lastIndex - position
-                    val stretch = (kotlin.math.abs(ranges.indexOf(selected) - position).coerceAtMost(1f)) * segmentWidth * .065f
-                    val inset = 3.dp.toPx()
-                    val pillHeight = size.height - 2 * inset
-                    drawRoundRect(
-                        color = c.primary,
-                        topLeft = Offset(segment * segmentWidth + inset - stretch, inset),
-                        size = Size((segmentWidth - 2 * inset + 2 * stretch).coerceAtLeast(0f), pillHeight),
-                        cornerRadius = CornerRadius(pillHeight / 2)
-                    )
-                }
-        )
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectableGroup()) {
-            ranges.forEachIndexed { index, days ->
-                val isSelected = days == selected
-                val underIndicator by remember(index) { derivedStateOf { indicator.value.roundToInt() == index } }
-                Box(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).elasticPress()
-                        .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(days) })
-                        .padding(horizontal = 2.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (days == 1) "今天" else "$days 天",
-                        color = if (underIndicator) c.onPrimary else c.onBackground,
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+    val trackShape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(trackShape).border(1.dp, PaceN.borderVisible(dark), trackShape)
+            .padding(3.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        ranges.forEach { days ->
+            val isSelected = days == selected
+            val thumb by animateColorAsState(if (isSelected) PaceN.display(dark) else Color.Transparent, tween(200), label = "rangeThumb")
+            val ink by animateColorAsState(if (isSelected) PaceN.bg(dark) else c.onBackgroundVariant, tween(200), label = "rangeInk")
+            Box(
+                Modifier.weight(1f).elasticPress().clip(RoundedCornerShape(9.dp)).background(thumb)
+                    .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(days) })
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    if (days == 1) "今天" else "$days 天", color = ink, style = PaceT.Label,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1, softWrap = false
+                )
             }
         }
     }
@@ -246,14 +213,14 @@ private fun v4JsonValue(rec: JSONObject?, key: String): Double? {
 @Composable
 private fun V4StatusLine(text: String, dark: Boolean, color: Color? = null) {
     val c = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(10.dp)
     val tone = color ?: c.onBackgroundVariant
     Box(
-        Modifier.fillMaxWidth().clip(shape).background(tone.copy(alpha = if (dark) 0.11f else 0.065f))
-            .border(.7.dp, tone.copy(alpha = .12f), shape)
-            .padding(horizontal = 12.dp, vertical = 9.dp)
+        Modifier.fillMaxWidth().clip(shape)
+            .border(1.dp, if (color != null) tone.copy(alpha = .50f) else c.outline, shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Text(text, color = tone, fontSize = 11.sp, lineHeight = 17.sp)
+        Text(text, color = if (color != null) tone else c.onBackgroundVariant, style = PaceT.Caption)
     }
 }
 
@@ -575,8 +542,8 @@ fun V4MeScreen(
             V4SectionLabel("个人概览", right = "编辑资料", onRight = onOpenProfile, icon = V4IconKind.Profile)
             PaceFeaturePanel(backdrop, dark, onClick = onOpenProfile) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF4A79ED), Color(0xFF2B58D6)))), contentAlignment = Alignment.Center) {
-                        Text(profile.name.take(1).ifEmpty { "运" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.size(54.dp).clip(CircleShape).background(PaceN.display(dark)), contentAlignment = Alignment.Center) {
+                        Text(profile.name.take(1).ifEmpty { "运" }, color = PaceN.bg(dark), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -629,7 +596,7 @@ fun V4MeScreen(
                 }
                 if (error.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    V4StatusLine("同步提示：$error", dark, if (dark) Color(0xFFFF8A80) else Color(0xFFC5221F))
+                    V4StatusLine("同步提示：$error", dark, PaceN.Accent)
                 }
             }
         }
@@ -1074,8 +1041,8 @@ fun V4CoachScreen(
                         Spacer(Modifier.width(18.dp))
                         currentWeek.days.forEach { d ->
                             val done = !d.isNotice && store.done(d.iso)
-                            Box(Modifier.weight(1f).padding(horizontal = 2.dp).height(5.dp).clip(CircleShape)
-                                .background(if (done) c.primary else c.primary.copy(alpha = .13f)))
+                            Box(Modifier.weight(1f).padding(horizontal = 2.dp).height(6.dp)
+                                .background(if (done) PaceN.display(dark) else PaceN.border(dark)))
                         }
                     }
                 }
@@ -1216,13 +1183,13 @@ fun V4SettingsScreen(
                 }
                 if (error.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    V4StatusLine("同步提示：$error", dark, if (dark) Color(0xFFFF8A80) else Color(0xFFC5221F))
+                    V4StatusLine("同步提示：$error", dark, PaceN.Accent)
                 }
                 if (connected) {
                     Spacer(Modifier.height(10.dp))
                     V4Divider()
                     Spacer(Modifier.height(8.dp))
-                    Text("退出佳明账号", color = if (dark) Color(0xFFFF8A80) else Color(0xFFC5221F), fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { onLogout() }.padding(vertical = 4.dp))
+                    Text("退出佳明账号", color = PaceN.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { onLogout() }.padding(vertical = 4.dp))
                 }
             }
         }
@@ -1280,23 +1247,10 @@ fun V4SettingsScreen(
                         selected = theme,
                         onSelect = onTheme
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("实时玻璃", color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("动态模糊与边缘折射，关闭可降低图形负载", color = c.onBackgroundVariant, fontSize = 11.sp)
-                        }
-                        androidx.compose.material3.Switch(
-                            checked = store.data.optBoolean("realGlass", true),
-                            onCheckedChange = { enabled -> store.mutate { it.put("realGlass", enabled) } },
-                            colors = androidx.compose.material3.SwitchDefaults.colors(
-                                checkedTrackColor = c.primary, checkedThumbColor = c.onPrimary,
-                                uncheckedTrackColor = c.surfaceContainerHigh,
-                                uncheckedBorderColor = c.outline.copy(alpha = .7f),
-                                uncheckedThumbColor = c.onBackgroundVariant
-                            )
-                        )
-                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Nothing OS 风格：纯黑 / 纸白双主题，无模糊、无阴影、无渐变。",
+                        color = c.onBackgroundVariant, style = PaceT.Caption,
+                        modifier = Modifier.padding(horizontal = 3.dp))
                 }
             }
         }
@@ -1502,16 +1456,12 @@ private fun v4HealthSeriesValid(records: List<JSONObject>, key: String, days: In
 }
 
 private fun v4ZoneColor(num: Int, dark: Boolean): Color = when (num) {
-    1 -> if (dark) Color(0xFF64B5F6) else Color(0xFF2196F3)
-    2 -> if (dark) Color(0xFF7DDB8A) else Color(0xFF4CAF50)
-    3 -> if (dark) Color(0xFFFFD54F) else Color(0xFFF9A825)
-    4 -> if (dark) Color(0xFFFFB74D) else Color(0xFFEF6C00)
-    else -> if (dark) Color(0xFFFF8A80) else Color(0xFFE53935)
+    1 -> PaceN.display(dark).copy(alpha = .30f)
+    2 -> PaceN.display(dark).copy(alpha = .45f)
+    3 -> PaceN.display(dark).copy(alpha = .60f)
+    4 -> PaceN.display(dark).copy(alpha = .80f)
+    else -> PaceN.Accent
 }
-
-// ---------------------------------------------------------------------------
-// Health screen
-// ---------------------------------------------------------------------------
 
 @Composable
 fun V4HealthScreen(
@@ -1582,7 +1532,7 @@ fun V4HealthScreen(
                                         Spacer(Modifier.height(3.dp))
                                         V4TinyPill(
                                             when (status) { "ok" -> "正常"; "warn" -> "关注"; else -> "缺失" },
-                                            when (status) { "ok" -> if (dark) Color(0xFF7DDB8A) else Color(0xFF188038); "warn" -> if (dark) Color(0xFFFFC857) else Color(0xFFB06000); else -> c.onBackgroundVariant }
+                                            when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.Warning; else -> c.onBackgroundVariant }
                                         )
                                     }
                                 }
@@ -1605,7 +1555,7 @@ fun V4HealthScreen(
                                             Spacer(Modifier.width(6.dp))
                                             V4TinyPill(
                                                 when (status) { "ok" -> "在范围内"; "warn" -> "需关注"; else -> "暂无数据" },
-                                                when (status) { "ok" -> if (dark) Color(0xFF7DDB8A) else Color(0xFF188038); "warn" -> if (dark) Color(0xFFFFC857) else Color(0xFFB06000); else -> c.onBackgroundVariant }
+                                                when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.Warning; else -> c.onBackgroundVariant }
                                             )
                                         }
                                         Spacer(Modifier.height(3.dp))
@@ -1678,7 +1628,7 @@ fun V4HealthScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     V4TinyPill(
                                         when (status) { "ok" -> "在范围内"; "warn" -> "需关注"; else -> "暂无数据" },
-                                        when (status) { "ok" -> if (dark) Color(0xFF7DDB8A) else Color(0xFF188038); "warn" -> if (dark) Color(0xFFFFC857) else Color(0xFFB06000); else -> c.onBackgroundVariant }
+                                        when (status) { "ok" -> PaceN.Success; "warn" -> PaceN.Warning; else -> c.onBackgroundVariant }
                                     )
                                     Spacer(Modifier.height(5.dp))
                                     Text("参考 ${v4NumText(range.first.toDouble())}–${v4NumText(range.second.toDouble())} ${def.unit}", color = c.onBackgroundVariant, fontSize = 10.sp)
@@ -1745,7 +1695,7 @@ fun V4HealthScreen(
                                         Text(date, color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.width(88.dp))
                                         Text(v4HealthValue(value, def), color = c.onBackground, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                         val st = v4HealthStatus(value, range)
-                                        V4TinyPill(if (st == "warn") "需关注" else "正常", if (st == "warn") (if (dark) Color(0xFFFFC857) else Color(0xFFB06000)) else (if (dark) Color(0xFF7DDB8A) else Color(0xFF188038)))
+                                        V4TinyPill(if (st == "warn") "需关注" else "正常", if (st == "warn") PaceN.Warning else PaceN.Success)
                                     }
                                 }
                             }
@@ -2101,7 +2051,7 @@ internal fun V4ActivityDetailScreen(
             item {
                 Spacer(Modifier.height(10.dp))
                 V4StatusLine(result.notice, dark, if (result.failed) {
-                    if (dark) Color(0xFFFF8A80) else Color(0xFFC5221F)
+                    PaceN.Accent
                 } else c.onBackgroundVariant)
             }
         }
@@ -2145,7 +2095,7 @@ internal fun V4ActivityDetailScreen(
                 V4SectionLabel("心率曲线", right = "轻点或横滑查看读数", icon = V4IconKind.Heart)
                 V4ChartCard(
                     "心率", "${hrMM.first.roundToInt()}–${hrMM.second.roundToInt()} bpm", dark,
-                    series.heartRate.values, labels, if (dark) Color(0xFFFF8A80) else Color(0xFFE53935),
+                    series.heartRate.values, labels, PaceN.display(dark),
                     series = series, yFormat = { it.roundToInt().toString() }, unit = "bpm"
                 )
             }
@@ -2156,7 +2106,7 @@ internal fun V4ActivityDetailScreen(
                     Spacer(Modifier.height(10.dp))
                     V4ChartCard(
                         "配速曲线", "${v4Pace(paceMM.first.toDouble())}–${v4Pace(paceMM.second.toDouble())} /km", dark,
-                        series.pace.values, labels, if (dark) Color(0xFFA8C7FA) else Color(0xFF0B57D0),
+                        series.pace.values, labels, PaceN.display(dark),
                         series = series, yFormat = { v4Pace(it.toDouble()) }, unit = "/km"
                     )
                 }
@@ -2169,7 +2119,7 @@ internal fun V4ActivityDetailScreen(
                 val unit = if (steps) "步/分" else "rpm"
                 V4ChartCard(
                     if (steps) "步频曲线" else "踏频曲线", "${cadMM.first.roundToInt()}–${cadMM.second.roundToInt()} $unit", dark,
-                    series.cadence.values, labels, if (dark) Color(0xFFC4A7FF) else Color(0xFF8E5BD9),
+                    series.cadence.values, labels, PaceN.display(dark),
                     series = series, yFormat = { it.roundToInt().toString() }, unit = unit
                 )
             }
@@ -2181,14 +2131,14 @@ internal fun V4ActivityDetailScreen(
                     V4Card(dark, padding = 14.dp) {
                         Text("GPS 轨迹", color = c.onBackgroundVariant, fontSize = 11.sp)
                         Spacer(Modifier.height(8.dp))
-                        V4RouteMap(route, if (dark) Color(0xFFA8C7FA) else Color(0xFF0B57D0), dark, Modifier.fillMaxWidth().height(200.dp))
+                        V4RouteMap(route, PaceN.display(dark), dark, Modifier.fillMaxWidth().height(200.dp))
                         Spacer(Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF18A058)))
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(PaceN.Success))
                             Spacer(Modifier.width(4.dp))
                             Text("起点", color = c.onBackgroundVariant, fontSize = 10.sp)
                             Spacer(Modifier.width(12.dp))
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFE53935)))
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(PaceN.Accent))
                             Spacer(Modifier.width(4.dp))
                             Text("终点", color = c.onBackgroundVariant, fontSize = 10.sp)
                             Spacer(Modifier.weight(1f))

@@ -85,6 +85,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -120,35 +121,35 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         "light" -> false
         else -> systemDark
     }
-    val blue = if (dark) Color(0xFFB5CCFF) else Color(0xFF2E5FDC)
+    val interactive = PaceN.interactive(dark)
     val scheme = if (dark) darkColorScheme(
-        primary = blue,
-        onPrimary = Color(0xFF10264F),
-        primaryVariant = blue,
-        primaryContainer = Color(0xFF213760),
-        background = Color(0xFF060709),
-        onBackground = Color(0xFFF2F4F8),
-        onBackgroundVariant = Color(0xFF9CA5B4),
-        surface = Color(0xFF0C0E12),
-        surfaceContainer = Color(0xFF0E1014),
-        surfaceContainerHigh = Color(0xFF16191F),
-        onSurfaceContainerHigh = Color(0xFFE4E8F0),
-        outline = Color(0xFF262A31),
-        dividerLine = Color(0xFF1C1F25)
+        primary = interactive,
+        onPrimary = Color(0xFF06143D),
+        primaryVariant = interactive,
+        primaryContainer = Color(0xFF1B2A5E),
+        background = PaceN.Black,
+        onBackground = PaceN.PrimaryDark,
+        onBackgroundVariant = PaceN.SecondaryDark,
+        surface = PaceN.Surface,
+        surfaceContainer = PaceN.Surface,
+        surfaceContainerHigh = PaceN.Raised,
+        onSurfaceContainerHigh = PaceN.PrimaryDark,
+        outline = PaceN.Border,
+        dividerLine = PaceN.Border
     ) else lightColorScheme(
-        primary = blue,
+        primary = interactive,
         onPrimary = Color.White,
-        primaryVariant = blue,
-        primaryContainer = Color(0xFFE3EAFF),
-        background = Color(0xFFF1F2F4),
-        onBackground = Color(0xFF12151A),
-        onBackgroundVariant = Color(0xFF646C79),
-        surface = Color(0xFFF7F8FA),
-        surfaceContainer = Color.White,
-        surfaceContainerHigh = Color(0xFFEBEDF1),
-        onSurfaceContainerHigh = Color(0xFF191D24),
-        outline = Color(0xFFDDE0E6),
-        dividerLine = Color(0xFFE3E6EB)
+        primaryVariant = interactive,
+        primaryContainer = Color(0xFFE3EEFF),
+        background = PaceN.Paper,
+        onBackground = PaceN.PrimaryLight,
+        onBackgroundVariant = PaceN.SecondaryLight,
+        surface = PaceN.Card,
+        surfaceContainer = PaceN.Card,
+        surfaceContainerHigh = PaceN.RaisedLight,
+        onSurfaceContainerHigh = PaceN.PrimaryLight,
+        outline = PaceN.BorderLight,
+        dividerLine = PaceN.BorderLight
     )
     val view = LocalView.current
     SideEffect {
@@ -340,14 +341,11 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                 if (!stack.containsPage("healthMetric")) healthDetailKey = null
             }
         }
-        val realGlass = view.isHardwareAccelerated && store.data.optBoolean("realGlass", true)
-
-        CompositionLocalProvider(LocalRealGlass provides realGlass) {
+        // Nothing OS: no blur, no glass sampling — backdrops are no longer captured.
+        CompositionLocalProvider(LocalRealGlass provides false) {
             Box(Modifier.fillMaxSize()) {
-                // Never sample a layer from its own subtree. Cards see only the background.
-                Box(Modifier.fillMaxSize().background(colors.background).then(if (realGlass) Modifier.layerBackdrop(contentBackdrop) else Modifier)) {
-                    // Keep a valid glass backdrop during nested page transitions.
-                    PaceBackground(Modifier.fillMaxSize().then(if (realGlass) Modifier.layerBackdrop(backdrop) else Modifier), dark, tab)
+                Box(Modifier.fillMaxSize().background(colors.background)) {
+                    PaceBackground(Modifier.fillMaxSize(), dark, tab)
                     navigation.AnimatedContent(
                         modifier = Modifier.fillMaxSize().clipToBounds(),
                         transitionSpec = { paceTransform(header = false) },
@@ -519,16 +517,15 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                 }
                 navigation.AnimatedVisibility(
                     visible = { it.root },
-                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 9.dp),
-                    enter = slideInVertically(spring(.76f, 430f)) { it } + fadeIn(tween(210)),
-                    exit = slideOutVertically(tween(190)) { it } + fadeOut(tween(140))
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                    enter = fadeIn(tween(200)),
+                    exit = fadeOut(tween(160))
                 ) {
                     PaceTabBar(
                         selectedIndex = tab,
                         onSelect = { if (page == null) selectTab(it) },
-                        backdrop = if (realGlass) contentBackdrop else null,
-                        dark = dark,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        backdrop = null,
+                        dark = dark
                     )
                 }
                 AnimatedContent(
@@ -540,7 +537,7 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                     }, label = "Pace message"
                 ) { message ->
                     if (message != null) GlassPill(contentBackdrop, dark) {
-                        Text(message, color = textMain, fontSize = 13.sp,
+                        Text(message, color = if (dark) Color(0xFF0B0C0F) else Color.White, fontSize = 13.sp,
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
                     }
                 }
@@ -640,10 +637,8 @@ private fun PaceHeader(scene: PaceRoute, dark: Boolean, onBack: () -> Unit, onSe
 
 @Composable
 internal fun PaceBackground(modifier: Modifier, dark: Boolean, tab: Int) {
-    // Flat graphite wash: no colour blooms, no gradients that compete with content.
-    val base = if (dark) listOf(Color(0xFF060709), Color(0xFF090A0D))
-    else listOf(Color(0xFFF1F2F4), Color(0xFFF6F7F9))
-    Box(modifier.background(Brush.verticalGradient(base)))
+    // Nothing OS: a single flat paper tone. No wash, no gradient, no bloom.
+    Box(modifier.background(PaceN.bg(dark)))
 }
 
 @Composable
@@ -651,7 +646,7 @@ fun GlassBox(
     backdrop: LayerBackdrop?,
     dark: Boolean,
     modifier: Modifier = Modifier,
-    radius: Dp = 22.dp,
+    radius: Dp = 24.dp,
     padding: Dp = 16.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -663,7 +658,9 @@ fun GlassBox(
 
 @Composable
 fun GlassPill(backdrop: LayerBackdrop?, dark: Boolean, content: @Composable () -> Unit) {
-    Box(Modifier.paceGlass(backdrop, dark, 28.dp, floating = true)) { content() }
+    // Toast: solid ink pill (inverted in dark mode) — the only fully inked surface in the app.
+    val shape = RoundedCornerShape(14.dp)
+    Box(Modifier.clip(shape).background(PaceN.ink(dark)).padding(horizontal = 4.dp, vertical = 2.dp)) { content() }
 }
 
 @Composable
@@ -683,17 +680,18 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier, right: Str
 @Composable
 private fun StatusPill(status: String, label: String) {
     val isDark = MiuixTheme.colorScheme.onBackground.luminance() > 0.5f
-    val (bg, fg) = when (status) {
-        "green" -> (if (isDark) Color(0x2E4CD964) else Color(0x2234C759)) to (if (isDark) Color(0xFF7DDB8A) else Color(0xFF146C2E))
-        "amber" -> Color(0x33FFB300) to (if (isDark) Color(0xFFFFC857) else Color(0xFFC98600))
-        "red" -> (if (isDark) Color(0x33FF453A) else Color(0x33FF3B30)) to (if (isDark) Color(0xFFFF8A80) else Color(0xFFD9382E))
-        else -> (if (isDark) Color(0x33A8C7FA) else Color(0x220B57D0)) to (if (isDark) Color(0xFFA8C7FA) else Color(0xFF0B57D0))
+    val fg = when (status) {
+        "green" -> PaceN.Success
+        "amber" -> PaceN.Warning
+        "red" -> PaceN.Accent
+        else -> MiuixTheme.colorScheme.onBackgroundVariant
     }
-    Row(Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, fg.copy(alpha = .18f), RoundedCornerShape(50))
+    val shape = RoundedCornerShape(50)
+    Row(Modifier.clip(shape).border(1.dp, PaceN.borderVisible(isDark), shape)
         .padding(start = 9.dp, end = 11.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(fg))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = MiuixTheme.colorScheme.onBackground, style = PaceT.Label.copy(letterSpacing = 0.04.em))
     }
 }
 
@@ -822,15 +820,17 @@ private fun dotColor(tone: String): Color = when (tone) {
 @Composable
 fun PaceButton(text: String, modifier: Modifier = Modifier, filled: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) {
     val c = MiuixTheme.colorScheme
+    val dark = c.onBackground.luminance() > .5f
     val fg = when {
-        !enabled -> c.onBackgroundVariant
-        filled -> c.onPrimary
-        else -> c.primary
+        !enabled -> PaceN.disabled(dark)
+        filled -> PaceN.bg(dark)
+        else -> c.onBackground
     }
-    Box(modifier.defaultMinSize(minHeight = 42.dp).paceAction(filled, enabled, c.onBackground.luminance() > .5f)
+    Box(modifier.defaultMinSize(minHeight = 44.dp).paceAction(filled, enabled, dark)
         .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
-        .padding(vertical = 10.dp, horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = .1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        .padding(vertical = 10.dp, horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        Text(text.uppercase(), color = fg, style = PaceT.Label.copy(fontSize = 13.sp, letterSpacing = 0.06.em),
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1027,9 +1027,9 @@ private fun TrainingItemCard(item: PlanItem, profile: Profile, dark: Boolean, ba
                 if (index > 0) V4Divider()
                 Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     val tint = when (sg.zone) {
-                        "z4", "z5" -> if (dark) Color(0xFFFFA982) else Color(0xFFBF4818)
+                        "z4", "z5" -> PaceN.Accent
                         "warm", "rec", "walk" -> c.onBackgroundVariant
-                        else -> c.primary
+                        else -> PaceN.display(dark)
                     }
                     Box(Modifier.size(25.dp).clip(CircleShape).background(tint.copy(alpha = .11f)),
                         contentAlignment = Alignment.Center) {
