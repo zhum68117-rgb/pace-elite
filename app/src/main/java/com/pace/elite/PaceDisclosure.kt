@@ -97,52 +97,6 @@ internal fun Modifier.foldTap(title: String, open: Boolean, change: () -> Unit):
         }
 }
 
-/** Only the heading toggles. Sibling actions, chart scrubbing and text fields keep their gestures. */
-@Composable
-internal fun FoldSection(
-    title: String, icon: V4IconKind? = null, right: String? = null, onRight: (() -> Unit)? = null,
-    summary: String = "", initiallyOpen: Boolean = true, identity: String = title,
-    retainDraft: Boolean = false, content: @Composable () -> Unit
-) {
-    val c = MiuixTheme.colorScheme
-    var open by rememberSaveable(identity) { mutableStateOf(initiallyOpen) }
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).foldTap(title, open) { open = !open }
-                .heightIn(min = 44.dp).padding(vertical = 6.dp, horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) {
-                    val dot = paceDotFor(icon)
-                    if (dot != null) {
-                        PaceDotIcon(dot, c.onBackground, Modifier.size(24.dp))
-                    } else {
-                        V4Icon(icon, c.onBackground, Modifier.size(16.dp))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = c.onBackground, style = PaceT.BodySmall.copy(fontSize = 15.sp),
-                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!open && summary.isNotBlank()) Text(summary, color = c.onBackgroundVariant,
-                        style = PaceT.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (!right.isNullOrBlank()) Text(right, color = if (onRight != null) c.onBackground else c.onBackgroundVariant,
-                style = PaceT.Label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 124.dp).then(if (onRight == null) Modifier else
-                    Modifier.elasticPress().clip(CircleShape).clickable(role = Role.Button, onClick = onRight))
-                    .padding(start = 6.dp, end = 4.dp, top = 10.dp, bottom = 10.dp))
-            Spacer(Modifier.width(2.dp))
-            Box(Modifier.elasticPress(depth = .04f).clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClickLabel = (if (open) "收起" else "展开") + title) { open = !open }
-                .padding(4.dp)) {
-                FoldIndicator(open)
-            }
-        }
-        PaceReveal(open, retainDraft, content)
-    }
-}
-
 internal fun previewCount(count: Int, limit: Int): Int {
     require(count >= 0 && limit > 0)
     return if (count - limit > 1) limit else count
@@ -174,9 +128,9 @@ internal fun FoldRows(count: Int, unit: String, identity: String, limit: Int = 3
     val remaining = count - preview
     @Composable fun control() {
         Row(Modifier.fillMaxWidth().foldTap("其余 $remaining $unit", open) { open = !open }
-            .heightIn(min = 44.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically,
+            .heightIn(min = 44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (open) "共 $count $unit" else "还有 $remaining $unit", color = c.onBackgroundVariant, fontSize = 12.sp)
+            Text(if (open) "共 $count $unit" else "还有 $remaining $unit", color = c.onBackgroundVariant, style = PaceT.Meta)
             FoldIndicator(open)
         }
     }
@@ -186,14 +140,14 @@ internal fun FoldRows(count: Int, unit: String, identity: String, limit: Int = 3
             horizontalArrangement = Arrangement.SpaceBetween) {
             @Composable fun step(delta: Int, text: String) {
                 val enabled = current + delta in pages.indices
-                Text(text, color = if (enabled) c.primary else c.onBackgroundVariant.copy(.48f), fontSize = 12.sp,
+                Text(text, color = if (enabled) c.onBackground else c.onBackgroundVariant.copy(.48f), style = PaceT.Meta,
                     modifier = Modifier.elasticPress(enabled).clip(CircleShape)
                         .clickable(enabled = enabled, role = Role.Button) { page = current + delta }
                         .padding(horizontal = 10.dp, vertical = 14.dp))
             }
             step(-1, "上一页")
             Text("第 ${range.first + 1}–${range.last + 1} $unit", color = c.onBackgroundVariant,
-                fontSize = 12.sp, modifier = Modifier.pacePop(current))
+                style = PaceT.Meta, modifier = Modifier.pacePop(current))
             step(1, "下一页")
         }
     }

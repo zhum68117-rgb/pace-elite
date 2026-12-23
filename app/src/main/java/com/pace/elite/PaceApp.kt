@@ -249,7 +249,8 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                     val storedGarmin = store.data.optJSONObject("garmin")
                     val lastSync = storedGarmin?.optString("lastSync", "") ?: ""
                     // One full-history backfill fills older records that the old 200-activity cap skipped.
-                    val needFullHistory = storedGarmin?.optBoolean("historyComplete", false) != true
+                    val needFullHistory = storedGarmin?.optBoolean("historyComplete", false) != true ||
+                        (storedGarmin?.optInt("historyVersion", 0) ?: 0) < GARMIN_HISTORY_VERSION
                     val result = withContext(Dispatchers.IO) {
                         if (fromPredictions) garmin.refreshPredictions()
                         else garmin.performGarminSync(60, lastSync, includeProfile, needFullHistory)
@@ -267,13 +268,16 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                     } else {
                         store.applyGarminSync(result)
                         val warning = result.optString("warning", "")
+                        val historyNotice = result.optString("historyNotice", "")
                         val synced = store.data.optJSONObject("garmin")
                         showToast(warning.ifBlank {
-                            when {
-                                includeProfile -> "已同步，请核对可用资料后填入"
-                                synced?.optBoolean("trainingFocusCached") == true -> "已同步，训练重点沿用上次记录"
-                                GarminFocusSync.current(synced) == null -> "已同步，佳明未返回训练重点"
-                                else -> "已同步佳明数据和训练重点"
+                            historyNotice.ifBlank {
+                                when {
+                                    includeProfile -> "已同步，请核对可用资料后填入"
+                                    synced?.optBoolean("trainingFocusCached") == true -> "已同步，训练重点沿用上次记录"
+                                    GarminFocusSync.current(synced) == null -> "已同步，佳明未返回训练重点"
+                                    else -> "已同步佳明数据和训练重点"
+                                }
                             }
                         })
                         if (warning.isBlank()) runCoachAi()
@@ -365,13 +369,14 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                             if (target.startsWith("page:")) {
                                 when (target.removePrefix("page:")) {
                                     "settings" -> V4SettingsScreen(
-                                        store, dark, backdrop, profile, template, connected, garminState, syncing,
+                                        store = store, dark = dark, profile = profile, template = template,
+                                        connected = connected, garminState = garminState, syncing = syncing,
                                         onSync = { doSync() }, onConnect = { garminLogin = true },
                                         onLogout = { garmin.logout(); store.garminLogout(); showToast("已退出佳明账号") },
-                                        onOpenProfile = { goPage("profile") }, onOpenTemplate = { goPage("template") },
+                                        onOpenTemplate = { goPage("template") },
                                         onOpenAi = { goPage("ai") }, onTheme = { store.setTheme(it) },
                                         onOpenData = { goPage("data") }, onOpenHrZones = { goPage("hrzones") },
-                                        onOpenTrainingStatus = { goPage("training") }, onMessage = ::showToast
+                                        onMessage = ::showToast
                                     )
                                     "health" -> V4HealthScreen(
                                         store, dark, backdrop, null, health,
@@ -419,7 +424,9 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                                     "ai" -> V4AiScreen(store, dark, backdrop, profile, planRunner, todayIso) { showToast(it) }
                                     "training" -> V4TrainingStatusScreen(
                                         store, dark, backdrop, profile, garminState, activities, health,
+                                        goal = profile.goal,
                                         syncing = syncing, onSync = { if (connected) doSync() else garminLogin = true },
+                                        onSyncPredictions = { if (connected) doSync(fromPredictions = true) else garminLogin = true },
                                         onOpenHistory = { goPage("history") }
                                     )
                                     "data" -> V4DataScreen(store, dark, backdrop, garmin::logout) { showToast(it) }
@@ -853,19 +860,29 @@ private fun dotColor(tone: String): Color = when (tone) {
 }
 
 @Composable
-fun PaceButton(text: String, modifier: Modifier = Modifier, filled: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) {
+fun PaceButton(
+    text: String, modifier: Modifier = Modifier, filled: Boolean = true, enabled: Boolean = true,
+    signal: Boolean = false, dot: PaceDotGlyph? = null, onClick: () -> Unit
+) {
     val c = MiuixTheme.colorScheme
     val dark = c.onBackground.luminance() > .5f
     val fg = when {
         !enabled -> PaceN.disabled(dark)
+        signal -> Color.White
         filled -> PaceN.bg(dark)
         else -> c.onBackground
     }
-    Box(modifier.defaultMinSize(minHeight = 44.dp).paceAction(filled, enabled, dark)
+    Box(modifier.defaultMinSize(minHeight = 44.dp).paceAction(filled, enabled, dark, signal)
         .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
         .padding(vertical = 10.dp, horizontal = 18.dp), contentAlignment = Alignment.Center) {
-        Text(text.uppercase(), color = fg, style = PaceT.Label.copy(fontSize = 13.sp, letterSpacing = 0.06.em),
-            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (dot != null) {
+                PaceDotIcon(dot, fg, Modifier.size(16.dp))
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(text.uppercase(), color = fg, style = PaceT.Label.copy(fontSize = 13.sp, letterSpacing = 0.06.em),
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -876,243 +893,40 @@ private fun TrainScreen(
     onSelectIso: (String) -> Unit, onSelectWeek: (Int) -> Unit, onOpenDaily: (String) -> Unit,
     onOpenOverride: (String) -> Unit, onPushWorkout: () -> Unit, onDone: () -> Unit, onProfile: () -> Unit
 ) {
-    val c = MiuixTheme.colorScheme
     val profile = store.profile()
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).pullRebound(),
         contentPadding = PaddingValues(top = PaceN.PageTop, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(32.dp)
     ) {
         if (week == null) {
-            item { PlanBoundaryCard(day, dark, backdrop, onProfile, onOpenDaily) }
+            item {
+                TrainBoundarySection(day, dark, onDaily = { onOpenDaily(day.iso) }, onProfile = onProfile)
+            }
             return@LazyColumn
         }
         item {
-            val upcoming = todayIso < profile.startDate
-            Column(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 4.dp)) {
-                    Text(week.label.uppercase(), color = c.onBackgroundVariant, style = PaceT.LabelBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(3.dp))
-                    Text("${profile.goalDayTitle} ${profile.goalDate}", color = PaceN.display(dark),
-                        style = PaceT.Subheading.copy(fontSize = 20.sp), fontWeight = FontWeight.Medium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaceButton(if (upcoming) "首日" else "今天", Modifier.weight(1f), filled = false) {
-                        onSelectIso(if (upcoming) profile.startDate else todayIso)
-                    }
-                    PaceButton("上一周", Modifier.weight(1f), filled = false, enabled = weekIndex > 0) { onSelectWeek(weekIndex - 1) }
-                    PaceButton("下一周", Modifier.weight(1f), filled = false, enabled = weekIndex < weeks.lastIndex) { onSelectWeek(weekIndex + 1) }
-                }
-            }
-        }
-        item {
-            V4Card(dark, padding = 8.dp) {
-                PaceWeekStrip(week, day.iso, store, dark, onSelectIso)
-            }
+            TrainWeekSection(
+                week, weekIndex, weeks.size, day, dark, store, profile, todayIso,
+                onSelectIso = onSelectIso, onSelectWeek = onSelectWeek
+            )
         }
         if (day.isNotice) {
-            item { PlanBoundaryCard(day, dark, backdrop, onProfile, onOpenDaily) }
+            item {
+                TrainBoundarySection(day, dark, onDaily = { onOpenDaily(day.iso) }, onProfile = onProfile)
+            }
             return@LazyColumn
         }
         item {
-            var more by rememberSaveable { mutableStateOf(true) }
-            PaceFeaturePanel(backdrop, dark) {
-                Row(Modifier.fillMaxWidth().foldTap("训练安排", more) { more = !more }, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${day.iso} · 周${day.dow}" + if (day.manualTitle != null) " · 手动安排" else "", color = c.onBackgroundVariant, fontSize = 12.sp)
-                        Text(day.calendarTitle, color = c.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
-                    }
-                    StatusPill(if (day.dynStatus == null) "none" else day.dynStatus, day.dynStatus?.let { when (it) { "green" -> "绿灯"; "amber" -> "黄灯"; else -> "红灯" } } ?: "计划")
-                    Spacer(Modifier.width(7.dp))
-                    FoldIndicator(more)
-                }
-                if (day.adjustedManual) {
-                    Text(day.rawItems.joinToString(" + ") { it.title.replace("min", " 分钟") } + " · 暂缓",
-                        color = c.onBackgroundVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                    Text("当前执行 · " + day.items.joinToString(" + ") { it.title.replace("min", " 分钟") },
-                        color = c.primary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
-                }
-                val explanation = if (day.adjustedManual) day.dynReasons.joinToString("；") else day.dynDetail
-                if (explanation.isNotEmpty()) Text(explanation, color = c.onBackgroundVariant, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 8.dp))
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaceButton(if (store.done(day.iso)) "已完成" else "标记完成", Modifier.weight(1f).pacePop(store.done(day.iso), .085f), filled = !store.done(day.iso)) { onDone() }
-                    PaceButton(if (day.iso == java.time.LocalDate.now().toString()) "修改今日安排" else "修改当日安排", Modifier.weight(1f), filled = false) { onOpenOverride(day.iso) }
-                }
-                PaceReveal(more) {
-                    Spacer(Modifier.height(8.dp))
-                    val canPush = connected && todayIso < profile.goalDate && day.items.any { it.type != "rest" }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TrainingLink("恢复记录", V4IconKind.Health, Modifier.weight(1f)) { onOpenDaily(day.iso) }
-                        if (canPush) {
-                            Box(Modifier.width(1.dp).height(18.dp).background(c.outline.copy(alpha = .25f)))
-                            TrainingLink(when {
-                                pushing -> "正在同步…"
-                                day.adjustedManual -> "同步调整后的课"
-                                else -> "同步到手表"
-                            }, V4IconKind.Sync, Modifier.weight(1f), !pushing, onPushWorkout)
-                        }
-                    }
-                }
-            }
+            TrainDaySection(
+                day, dark, done = store.done(day.iso), connected = connected, pushing = pushing,
+                todayIso = todayIso, profile = profile,
+                onDone = onDone, onOpenOverride = { onOpenOverride(day.iso) },
+                onOpenDaily = { onOpenDaily(day.iso) }, onPushWorkout = onPushWorkout
+            )
         }
-        // The rest-day heading already explains a normal day off. Keep any recovery instructions.
-        val courses = if (day.isRestDay && day.items.all { it.note.isBlank() }) emptyList() else day.items
-        itemsIndexed(courses, key = { i, item -> "course:${day.iso}:$i:${item.title}" }) { _, item ->
-            TrainingItemCard(item, profile, dark, backdrop)
-        }
-        if (day.adjustedManual) {
-            item {
-                var expanded by androidx.compose.runtime.saveable.rememberSaveable(day.iso, day.rawItems) { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth().foldTap("暂缓的原课表", expanded) { expanded = !expanded }
-                    .heightIn(min = 46.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("暂缓的${day.calendarTitle}课表", color = c.primary, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    FoldIndicator(expanded)
-                }
-                PaceReveal(expanded) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("仅供查看，当前不会同步这组分段。", color = c.onBackgroundVariant, fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 10.dp))
-                        day.rawItems.forEach { TrainingItemCard(it, profile, dark, backdrop, showAll = true) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlanBoundaryCard(
-    day: PlanDay, dark: Boolean, backdrop: LayerBackdrop?, onProfile: () -> Unit, onDaily: (String) -> Unit
-) {
-    val c = MiuixTheme.colorScheme
-    PaceFeaturePanel(backdrop, dark) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PaceIconBadge(V4IconKind.Calendar, size = 40.dp)
-            Spacer(Modifier.width(11.dp))
-            Text(day.role, color = c.onBackground, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Text(day.dynDetail, color = c.onBackgroundVariant, fontSize = 14.sp, lineHeight = 21.sp,
-            modifier = Modifier.padding(top = 10.dp))
-        if (day.dynStatus in setOf("red", "amber")) {
-            Text(day.dynReasons.joinToString("；"), color = c.onBackground, fontSize = 12.sp,
-                modifier = Modifier.padding(top = 8.dp))
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PaceButton("恢复记录", Modifier.weight(1f), filled = false) { onDaily(day.iso) }
-            PaceButton("设置目标", Modifier.weight(1f), filled = true, onClick = onProfile)
-        }
-    }
-}
-
-@Composable
-private fun TrainingLink(title: String, icon: V4IconKind, modifier: Modifier, enabled: Boolean = true, action: () -> Unit) {
-    val color = MiuixTheme.colorScheme.primary
-    Row(modifier.heightIn(min = 42.dp).elasticPress(enabled).clip(RoundedCornerShape(12.dp))
-        .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = action),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        val dot = paceDotFor(icon)
-        if (dot != null) PaceDotIcon(dot, color, Modifier.size(19.dp))
-        else V4Icon(icon, color, Modifier.size(16.dp))
-        Spacer(Modifier.width(7.dp))
-        Text(title, color = color, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun TrainingItemCard(item: PlanItem, profile: Profile, dark: Boolean, backdrop: LayerBackdrop?, showAll: Boolean = false) {
-    val c = MiuixTheme.colorScheme
-    val canFold = item.segs.isNotEmpty() || item.list.isNotEmpty()
-    var open by rememberSaveable(item.title) { mutableStateOf(showAll || item.segs.size + item.list.size <= 6) }
-    GlassBox(backdrop, dark) {
-        val heading = if (canFold) Modifier.foldTap(item.title, open) { open = !open } else Modifier
-        Row(Modifier.fillMaxWidth().then(heading), verticalAlignment = Alignment.CenterVertically) {
-            PaceSportBadge(item.type, dark)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(item.title.replace("min", " 分钟"), color = c.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                if (canFold) {
-                    val totalSec = item.segs.sumOf { it.seconds }
-                    val duration = if (totalSec % 60 == 0) "${totalSec / 60} 分钟" else raceClock(totalSec)
-                    val caption = when {
-                        item.segs.isEmpty() -> "${item.list.size} 个动作"
-                        duration in item.title.replace("min", " 分钟") -> "共 ${item.segs.size} 段"
-                        else -> "共 ${item.segs.size} 段 · $duration"
-                    }
-                    Text(caption, color = c.onBackgroundVariant, fontSize = 12.sp)
-                }
-            }
-            if (canFold) FoldIndicator(open)
-        }
-        if (item.type == "running" && !showAll) {
-            val main = item.mainStep()
-            main?.trainingTarget(profile)?.let { target ->
-                Text(target, color = c.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 9.dp))
-            }
-            val info = when {
-                item.paceSource != null -> "配速估算 · ${item.paceSource}  ·  以心率和体感为准"
-                main != null -> "暂无可用配速参考，请核对佳明比赛预测和个人心率设置。"
-                else -> null
-            }
-            if (info != null) Text(info, color = c.onBackgroundVariant, fontSize = 11.sp,
-                lineHeight = 16.sp, modifier = Modifier.padding(top = 5.dp))
-        }
-        if (item.note.isNotEmpty()) Text(item.note, color = c.onBackgroundVariant, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp))
-        if (canFold) PaceReveal(open) {
-            Spacer(Modifier.height(8.dp))
-            item.segs.forEachIndexed { index, sg ->
-                if (index > 0) V4Divider()
-                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val tint = when (sg.zone) {
-                        "z4", "z5" -> PaceN.Accent
-                        "warm", "rec", "walk" -> c.onBackgroundVariant
-                        else -> PaceN.display(dark)
-                    }
-                    Box(Modifier.size(25.dp).clip(CircleShape).background(tint.copy(alpha = .11f)),
-                        contentAlignment = Alignment.Center) {
-                        Text((index + 1).toString(), color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(sg.label, color = c.onBackground, fontSize = 13.sp)
-                        sg.suggestedPace?.let { pace ->
-                            Text("$pace/km", color = c.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        }
-                        if (item.type == "elliptical" && sg.res != "—" && sg.res != "–") {
-                            Text("阻力 ${sg.res} · 坡度 ${sg.inc} · ${sg.rpm} rpm",
-                                color = c.onBackgroundVariant, fontSize = 11.sp)
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(if (sg.seconds % 60 == 0) "${sg.seconds / 60} 分钟" else raceClock(sg.seconds),
-                            color = c.onBackground, fontSize = 12.sp)
-                        val hr = PlanEngine.hrText(profile, sg.zone)
-                        if (item.type == "running" && sg.zone == "rec") {
-                            Text("放松慢跑", color = c.onBackgroundVariant, fontSize = 11.sp)
-                        } else if (hr != "—" && !(item.type == "test" && sg.zone == "run")) {
-                            Text("$hr bpm", color = c.onBackgroundVariant, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-            item.list.forEach { si ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-                    Box(Modifier.padding(top = 5.dp).size(5.dp).clip(CircleShape).background(c.primary))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(si.name, color = c.onBackground, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text(si.detail, color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 1.dp))
-                    }
-                }
-            }
-            if (item.segs.size + item.list.size > 6) {
-                Box(Modifier.fillMaxWidth().foldTap(item.title, true) { open = false }
-                    .heightIn(min = 44.dp), contentAlignment = Alignment.Center) { FoldIndicator(true) }
-            }
+        item {
+            TrainSessionSection(day, profile, dark)
         }
     }
 }

@@ -86,38 +86,6 @@ internal fun PaceIconBadge(
     }
 }
 
-/** Nothing chip: 1px border-visible outline, no fill; active = display text + display border. */
-@Composable
-internal fun PaceChoiceChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val c = MiuixTheme.colorScheme
-    val dark = c.onBackground.luminance() > .5f
-    val shape = RoundedCornerShape(50)
-    val inkFill by animateColorAsState(if (selected) PaceN.display(dark) else Color.Transparent, tween(180), label = "Chip fill")
-    val ink by animateColorAsState(if (selected) PaceN.bg(dark) else c.onBackgroundVariant, tween(180), label = "Chip ink")
-    val line by animateColorAsState(if (selected) PaceN.display(dark) else PaceN.borderVisible(dark), tween(180), label = "Chip line")
-    Box(
-        modifier
-            .elasticPress(depth = .03f)
-            .clip(shape)
-            .background(inkFill)
-            .border(1.dp, line, shape)
-            .toggleable(value = selected, role = Role.RadioButton, onValueChange = { if (it) onClick() })
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text.uppercase(), color = ink, style = PaceT.Label,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
 /** Nothing segmented control: 1px border-visible capsule, active segment inverts. */
 @Composable
 internal fun PaceSegmentedChoice(

@@ -191,6 +191,41 @@ public class GarminServiceTest {
         return new JSONObject().put("activityId", id).put("startTimeLocal", today + " 07:00:00");
     }
 
+    private JSONObject activity(int id, LocalDate date) throws Exception {
+        return new JSONObject().put("activityId", id).put("startTimeLocal", date + " 07:00:00");
+    }
+
+    /** Newest-first dataset of `count` daily activities ending today. */
+    private List<JSONObject> dailyHistory(int count) throws Exception {
+        LocalDate end = LocalDate.now();
+        List<JSONObject> rows = new ArrayList<>();
+        for (int i = 0; i < count; i++) rows.add(activity(50_000 + i, end.minusDays(i)));
+        return rows;
+    }
+
+    /**
+     * Emulates the activity-list search endpoint over `dataset`: filters by the optional date window,
+     * applies `start`/`limit`, and answers HTTP 204 (null) once an offset reaches `offsetCap`.
+     */
+    private static JSONArray searchDataset(List<JSONObject> dataset, String path, int offsetCap) throws Exception {
+        int start = Integer.parseInt(path.replaceAll(".*[?&]start=(\\d+).*", "$1"));
+        int limit = Integer.parseInt(path.replaceAll(".*[?&]limit=(\\d+).*", "$1"));
+        boolean dated = path.contains("startDate=");
+        String from = dated ? path.replaceAll(".*[?&]startDate=([0-9-]+).*", "$1") : "";
+        String to = dated ? path.replaceAll(".*[?&]endDate=([0-9-]+).*", "$1") : "";
+        if (start >= offsetCap) return null;
+        JSONArray out = new JSONArray();
+        int skipped = 0;
+        for (JSONObject row : dataset) {
+            String date = row.getString("startTimeLocal").substring(0, 10);
+            if (dated && (date.compareTo(from) < 0 || date.compareTo(to) > 0)) continue;
+            if (skipped < start) { skipped++; continue; }
+            if (out.length() >= limit) break;
+            out.put(row);
+        }
+        return out;
+    }
+
     @Test public void moreThanOnePageAndDuplicateIdsAreMerged() throws Exception {
         GarminService service = signedIn((method, path, body) -> {
             if (!path.startsWith("/activitylist-")) return response(204, "");
@@ -214,6 +249,7 @@ public class GarminServiceTest {
     @Test public void initialSyncFetchesCompleteActivityHistoryBeyondTwoHundred() throws Exception {
         GarminService service = signedIn((method, path, body) -> {
             if (!path.startsWith("/activitylist-")) return response(204, "");
+            if (path.contains("limit=1&")) return response(204, ""); // probe: nothing older exists
             assertFalse(path.contains("startDate="));
             int start = Integer.parseInt(path.replaceAll(".*[?&]start=(\\d+).*", "$1"));
             int limit = Integer.parseInt(path.replaceAll(".*[?&]limit=(\\d+).*", "$1"));
@@ -225,6 +261,93 @@ public class GarminServiceTest {
         assertEquals(245, result.getJSONArray("activities").length());
         assertFalse(result.getBoolean("incremental"));
         assertTrue(result.getBoolean("activityHistoryComplete"));
+        assertTrue(calls.stream().anyMatch(call -> call.contains("limit=1&startDate=2007-01-01")));
+    }
+
+    @Test public void cappedOffsetServerStillBackfillsCompleteHistory() throws Exception {
+        List<JSONObject> dataset = dailyHistory(320);
+        GarminService service = signedIn((method, path, body) -> {
+            if (!path.startsWith("/activitylist-")) return response(204, "");
+            JSONArray rows = searchDataset(dataset, path, 200);
+            return rows == null ? response(204, "") : response(200, rows.toString());
+        });
+        JSONObject result = service.performGarminSync(60);
+        assertEquals(320, result.getJSONArray("activities").length());
+        assertTrue(result.getBoolean("activityHistoryComplete"));
+        assertFalse(result.has("historyNotice"));
+        assertTrue(calls.stream().anyMatch(call -> call.contains("startDate=") && call.contains("limit=100")));
+    }
+
+    @Test public void repeatedOffsetPageFallsBackToDateWindowsBeyondTwoHundred() throws Exception {
+        List<JSONObject> dataset = dailyHistory(320);
+        GarminService service = signedIn((method, path, body) -> {
+            if (!path.startsWith("/activitylist-")) return response(204, "");
+            JSONArray rows = searchDataset(dataset, path.replaceAll("start=\\d+", "start=0"), 10_000);
+            return rows == null ? response(204, "") : response(200, rows.toString());
+        });
+        JSONObject result = service.performGarminSync(60);
+        assertEquals(320, result.getJSONArray("activities").length());
+        assertTrue(result.getBoolean("activityHistoryComplete"));
+    }
+
+    @Test public void interruptedHistoryBackfillKeepsProgressAndResumesFromStoredOffset() throws Exception {
+        List<JSONObject> dataset = dailyHistory(320);
+        int[] failuresLeft = {1};
+        GarminService service = signedIn((method, path, body) -> {
+            if (!path.startsWith("/activitylist-")) return response(204, "");
+            if (!path.contains("startDate=") && path.contains("start=200&") && failuresLeft[0]-- > 0) {
+                return response(502, "");
+            }
+            JSONArray rows = searchDataset(dataset, path, 10_000);
+            return rows == null ? response(204, "") : response(200, rows.toString());
+        });
+        JSONObject first = service.performGarminSync(60, "", false, true);
+        assertEquals(200, first.getJSONArray("activities").length());
+        assertFalse(first.getBoolean("activityHistoryComplete"));
+        assertTrue(first.has("historyNotice"));
+        assertEquals(200, ((Number) values.get("historyResumeOffset")).intValue());
+
+        JSONObject second = service.performGarminSync(60, first.getString("syncedAt"), false, true);
+        assertEquals(120, second.getJSONArray("activities").length());
+        assertTrue(second.getBoolean("activityHistoryComplete"));
+        assertFalse(values.containsKey("historyResumeOffset"));
+        assertFalse(second.has("historyNotice"));
+    }
+
+    @Test public void historyBackfillWithRecentCursorOnlyFetchesRecentHealth() throws Exception {
+        List<JSONObject> dataset = dailyHistory(230);
+        GarminService service = signedIn((method, path, body) -> {
+            if (!path.startsWith("/activitylist-")) return response(204, "");
+            JSONArray rows = searchDataset(dataset, path, 10_000);
+            return rows == null ? response(204, "") : response(200, rows.toString());
+        });
+        JSONObject result = service.performGarminSync(60, today + " 06:00", false, true);
+        assertFalse(result.getBoolean("incremental"));
+        assertTrue(result.getBoolean("activityHistoryComplete"));
+        assertEquals(230, result.getJSONArray("activities").length());
+        long sleepCalls = calls.stream().filter(call -> call.contains("dailySleepData")).count();
+        assertTrue("backfill must keep health on the delta window, saw " + sleepCalls, sleepCalls <= 2);
+    }
+
+    @Test public void longHistoryBackfillResumesFromDateCursorAcrossSyncs() throws Exception {
+        List<JSONObject> dataset = dailyHistory(1400);
+        GarminService service = signedIn((method, path, body) -> {
+            if (!path.startsWith("/activitylist-")) return response(204, "");
+            JSONArray rows = searchDataset(dataset, path, 200);
+            return rows == null ? response(204, "") : response(200, rows.toString());
+        });
+        JSONObject first = service.performGarminSync(60);
+        assertFalse(first.getBoolean("activityHistoryComplete"));
+        assertTrue(first.has("historyNotice"));
+        assertEquals(200 + 36 * 30, first.getJSONArray("activities").length());
+        String resumeBefore = String.valueOf(values.get("historyResumeBefore"));
+        assertFalse(resumeBefore.isEmpty());
+
+        JSONObject second = service.performGarminSync(60, first.getString("syncedAt"), false, true);
+        assertTrue(second.getBoolean("activityHistoryComplete"));
+        assertEquals(1400 - (200 + 36 * 30), second.getJSONArray("activities").length());
+        assertFalse(values.containsKey("historyResumeBefore"));
+        assertFalse(second.has("historyNotice"));
     }
 
     @Test public void repeatedActivityPageStopsWithoutAdvancingCursor() throws Exception {

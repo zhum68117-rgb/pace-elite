@@ -5,6 +5,7 @@
     <application android:enableOnBackInvokedCallback="false"
         android:label="${paceLabel}"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.PaceElite"
         android:usesCleartextTraffic="false"
         android:allowBackup="false"

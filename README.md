@@ -11,6 +11,24 @@
 - **恢复记录**：每日填写静息心率、HRV、疼痛、主观疲劳、睡眠质量、备注
 - **健康 / 活动详情**：心率、配速、训练负荷、肌群热图、力量训练动作
 
+## 4.0.2 变更
+
+**训练次数 >200 彻底修复（历史回补断点续传 + 日期窗口回退）、全部二级表单页 Nothing 化重构、旧组件清理**
+
+- **修复「训练次数永远 200」（4.0.1 未彻底）**：4.0.1 把历史回补并进了健康同步——回补时 `incremental=false` 会重拉 60 天 × 每天 4~5 个健康请求，任意一次 429 / 401 整次同步作废并丢掉已拉到的活动；「已补全」也用 `!incremental` 判定，服务端对深层 offset 返回 204 或重复页时会永久停在 200。现在：
+  - 历史回补与健康窗口解耦：`lastSync` 落在 60 天内时，健康 / HRV / 增量活动只拉 `lastSync..今天`，回补历史不再重拉 60 天健康。
+  - 分页失败不再丢弃整次同步：后续页失败保留已解析记录并记录断点（`historyResumeOffset`），下次从断点续传；翻完 offset 列表后再用一次 `limit=1` 探测确认确实没有更早记录。
+  - 服务端对深层 offset 限流 / 忽略 offset 时自动改用 30 天日期窗口回溯（窗口内从 offset 0 翻页），每次最多 36 个窗口，跨同步续跑（`historyResumeBefore`）。
+  - 新增 `historyVersion = 2`：已装 4.0.1 的设备升级后自动重做一次完整回补。
+  - 新增 5 项单测：offset 封顶回退日期窗口、重复页回退、中途 502 断点续传、回补不动 60 天健康、长历史跨同步续跑。
+- **个人资料页重构**：GARMIN（状态行 + 可勾选回填清单 + 次级「填入所选资料」）→ PROFILE → BASELINE → SCHEDULE 四段，去掉卡片套卡片与胶囊；唯一主按钮「保存个人设置」。
+- **首次引导重构**：品牌头部 + 「资料完整度 n/11」+ 24 段进度条，复用同一套 PROFILE / BASELINE / SCHEDULE 表单段。
+- **训练模板 / AI 教练配置 / 数据备份与重置 / 恢复数据 / 修改训练安排 / 心率区间** 全部按 Screen → Section → Item 重做：下划线等宽输入框、分段控件、单选行、hairline 列表；每屏一个填充主按钮，其余降级为文字操作；AI 回复改用 Markdown 渲染；重置 / 清空确认才变红。
+- **共享表单 Atom**：`PaceFormField`（等宽标签 + 1px 下划线，聚焦反色）、`PaceFormNote`、`PaceCheckSquare`、`PaceWeekdayPicker`；新增 `PaceFormSections.kt` 与 `PaceAiDataSections.kt`。
+- **首页「记录恢复」面板**：与恢复数据页共用新表单，保存按钮降级为描边，避免与「进入训练」红按钮抢主操作。
+- **清理旧组件**：删除已无调用方的 `FoldSection`、`V4Card`、`V4SectionLabel`、`V4TinyPill`、`V4StatusPill`、`V4Tile`、`V4Divider`、`V4Chips`、`V4InfoRow`、`V4ActivityRow`、`V4StatusLine`、`V4FooterNote`、`PaceChoiceChip`、`V4Field`、`V4PageList`、`WeekChoiceRow`、`ProfileChangeRow`。
+- **验证**：196 项 JVM 单元测试通过；Android 17（API 37.2）模拟器核对 320 条记录下「我的 → 训练次数 320 / 全部 320」，以及个人资料、首次引导、训练模板、AI 配置、数据备份、恢复数据、修改训练安排、心率区间的浅色 / 深色实拍。
+
 ## 4.0.1 变更
 
 **训练次数修复、全场景点阵图标、详情页信息重排与层级统一**
@@ -109,8 +127,8 @@
 
 ## 下载安装包
 
-- 最新 APK：[`dist/PaceElite-v4.0.1.apk`](dist/PaceElite-v4.0.1.apk)（43.7 MiB / 45.8 MB，debug 签名）
-- SHA-256：`221259919b5fd94d044ec57f98b4c71cee5aadd97b4705265e07041cacacd2e7`
+- 最新 APK：[`dist/PaceElite-v4.0.2.apk`](dist/PaceElite-v4.0.2.apk)（46.7 MiB / 48.9 MB，debug 签名）
+- SHA-256：`fd52e1608fda24e81addfbe1a34bd387d57a07fb4396f135607b0254536f34a9`
 - 也可以在 [Releases](../../releases) 里下载
 
 ## 构建

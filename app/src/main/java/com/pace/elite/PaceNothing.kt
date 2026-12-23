@@ -127,6 +127,14 @@ internal object PaceT {
 
     /** 10sp ALL-CAPS mono micro-label. */
     val Micro = TextStyle(fontFamily = SpaceMono, fontWeight = FontWeight.Normal, fontSize = 10.sp, letterSpacing = 0.10.em)
+
+    /** Detail / settings scale: exactly three sizes (24 / 15 / 11) and two weights (Regular + Medium). */
+    val HeroTitle = TextStyle(fontFamily = SpaceGrotesk, fontWeight = FontWeight.Medium, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em)
+    val HeroMono = TextStyle(fontFamily = SpaceMono, fontWeight = FontWeight.Normal, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em)
+    val ItemTitle = TextStyle(fontFamily = SpaceGrotesk, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
+    val Body15 = TextStyle(fontFamily = SpaceGrotesk, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp)
+    val Value15 = TextStyle(fontFamily = SpaceMono, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp)
+    val Meta = TextStyle(fontFamily = SpaceMono, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.08.em)
 }
 
 /** 5×7 dot-matrix glyphs used as a fallback for the in-app dot numerals. */

@@ -37,7 +37,10 @@ import kotlin.math.abs
  * can ever grow wider or taller than its cell.
  */
 @Composable
-internal fun PaceWeekStrip(week: PlanWeek, selection: String, store: PaceStore, dark: Boolean, onDay: (String) -> Unit) {
+internal fun PaceWeekStrip(
+    week: PlanWeek, selection: String, store: PaceStore, dark: Boolean, onDay: (String) -> Unit,
+    todayIso: String? = null
+) {
     val c = MiuixTheme.colorScheme
     val layoutDirection = LocalLayoutDirection.current
     val firstSlot = java.time.LocalDate.parse(week.days.first().iso).dayOfWeek.value - 1
@@ -84,11 +87,19 @@ internal fun PaceWeekStrip(week: PlanWeek, selection: String, store: PaceStore, 
                         day.dow.takeLast(1), color = dim, fontFamily = SpaceMono, fontSize = 9.sp,
                         lineHeight = 11.sp, fontWeight = FontWeight.Normal
                     )
-                    Text(
-                        day.iso.takeLast(2).trimStart('0'), modifier = Modifier.pacePop(selected, .10f),
-                        color = label, fontSize = 17.sp, lineHeight = 21.sp,
-                        fontWeight = FontWeight.Bold, fontFamily = SpaceMono
-                    )
+                    val isToday = todayIso != null && day.iso == todayIso
+                    Box(
+                        Modifier.size(26.dp).then(
+                            if (isToday && !selected) Modifier.border(1.dp, PaceN.display(dark), CircleShape) else Modifier
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            day.iso.takeLast(2).trimStart('0'), modifier = Modifier.pacePop(selected, .10f),
+                            color = label, fontSize = 17.sp, lineHeight = 21.sp,
+                            fontWeight = FontWeight.Bold, fontFamily = SpaceMono
+                        )
+                    }
                     Box(Modifier.fillMaxWidth().heightIn(min = 23.dp), contentAlignment = Alignment.TopCenter) {
                         Text(
                             day.calendarTitle,
@@ -108,7 +119,7 @@ internal fun PaceWeekStrip(week: PlanWeek, selection: String, store: PaceStore, 
     }
 }
 
-/** Nothing dot-matrix sport tile: monochrome 16×16 glyph, hairline outline. */
+/** Nothing dot-matrix sport tile: 36dp, no fill — one hairline outline and a 20dp dot glyph. */
 @Composable
 internal fun PaceSportBadge(type: String?, dark: Boolean) {
     val c = MiuixTheme.colorScheme
@@ -119,8 +130,8 @@ internal fun PaceSportBadge(type: String?, dark: Boolean) {
         else -> v4ActivityDot(type.orEmpty())
     }
     val shape = RoundedCornerShape(8.dp)
-    Box(Modifier.size(44.dp).clip(shape).background(PaceN.raised(dark)).border(1.dp, c.outline, shape),
+    Box(Modifier.size(36.dp).clip(shape).border(1.dp, PaceN.borderVisible(dark), shape),
         contentAlignment = Alignment.Center) {
-        PaceDotIcon(dot, c.onBackground, Modifier.size(24.dp))
+        PaceDotIcon(dot, c.onBackground, Modifier.size(20.dp))
     }
 }

@@ -150,98 +150,6 @@ fun V4AppBar(
 }
 
 @Composable
-fun V4Card(
-    dark: Boolean,
-    modifier: Modifier = Modifier,
-    radius: Dp = PaceN.CardRadius,
-    padding: Dp = 16.dp,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
-) = GlassBox(null, dark, modifier, radius, padding, onClick, content)
-
-@Composable
-fun V4SectionLabel(text: String, right: String? = null, onRight: (() -> Unit)? = null, icon: V4IconKind? = null) {
-    val c = MiuixTheme.colorScheme
-    val dark = c.onBackground.luminance() > 0.5f
-    Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) {
-            val dot = paceDotFor(icon)
-            if (dot != null) {
-                PaceDotIcon(dot, c.onBackground, Modifier.size(24.dp))
-            } else {
-                V4Icon(icon, c.onBackground, Modifier.size(20.dp))
-            }
-        } else {
-            PaceGlyphDots(Modifier.size(12.dp), tint = c.onBackgroundVariant)
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text.uppercase(), color = c.onBackground,
-            style = PaceT.BodySmall.copy(fontSize = 15.sp), fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
-        if (!right.isNullOrEmpty()) {
-            Text(
-                right.uppercase(), color = if (onRight != null) c.onBackground else c.onBackgroundVariant,
-                style = PaceT.Label,
-                modifier = Modifier.then(
-                    if (onRight != null) Modifier.elasticPress().clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button, onClick = onRight)
-                    else Modifier
-                ).padding(horizontal = 4.dp, vertical = 6.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun V4StatusPill(status: String, label: String? = null) {
-    val c = MiuixTheme.colorScheme
-    val dark = c.onBackground.luminance() > 0.5f
-    val fg = when (status) {
-        "green" -> PaceN.Success
-        "amber" -> PaceN.Warning
-        "red" -> PaceN.Accent
-        else -> c.onBackgroundVariant
-    }
-    val text = label ?: when (status) {
-        "green" -> "绿灯 · 正常训练"
-        "amber" -> "黄灯 · 调整训练"
-        "red" -> "红灯 · 恢复优先"
-        else -> "未评估"
-    }
-    val shape = RoundedCornerShape(50)
-    val signal = status == "red"
-    val borderTint = if (signal) PaceN.Accent.copy(alpha = .55f) else PaceN.borderVisible(dark)
-    val labelTint = if (signal) PaceN.accentText(dark) else c.onBackground
-    Row(
-        Modifier.clip(shape).border(1.dp, borderTint, shape)
-            .padding(start = 9.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        PaceSignalDot(Modifier.size(6.dp), color = fg, pulsing = signal)
-        Spacer(Modifier.width(6.dp))
-        Text(text, color = labelTint, style = PaceT.Label.copy(letterSpacing = 0.04.em))
-    }
-}
-
-@Composable
-fun V4TinyPill(text: String, color: Color? = null) {
-    val c = MiuixTheme.colorScheme
-    val dark = c.onBackground.luminance() > 0.5f
-    val fg = color ?: c.onBackgroundVariant
-    val shape = RoundedCornerShape(4.dp)
-    Box(
-        Modifier.clip(shape).border(1.dp, PaceN.borderVisible(dark), shape).padding(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Text(text.uppercase(), color = fg, style = PaceT.Label.copy(fontSize = 10.sp))
-    }
-}
-
-@Composable
 fun V4Button(
     text: String,
     modifier: Modifier = Modifier,
@@ -277,27 +185,6 @@ fun V4Button(
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-}
-
-@Composable
-fun V4Tile(
-    modifier: Modifier = Modifier,
-    dark: Boolean = false,
-    padding: Dp = 10.dp,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val shape = RoundedCornerShape(PaceN.BlockRadius)
-    Column(
-        modifier.clip(shape).background(PaceN.raised(dark))
-            .border(1.dp, PaceN.border(dark), shape).padding(padding),
-        content = content
-    )
-}
-
-@Composable
-fun V4Divider() {
-    val c = MiuixTheme.colorScheme
-    Box(Modifier.fillMaxWidth().height(1.dp).background(c.outline))
 }
 
 private fun niceNum(v: Float): String = when {
@@ -627,7 +514,7 @@ fun V4HealthRing(key: String, value: Double?, range: Pair<Float, Float>, color: 
 @Composable
 fun V4RouteMap(route: JSONArray, color: Color, dark: Boolean, modifier: Modifier = Modifier) {
     val c = MiuixTheme.colorScheme
-    Canvas(modifier.clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh.copy(alpha = 0.55f))) {
+    Canvas(modifier.clip(RoundedCornerShape(PaceN.BlockRadius))) {
         val pts = mutableListOf<Offset>()
         var minLat = Double.MAX_VALUE; var maxLat = -Double.MAX_VALUE
         var minLon = Double.MAX_VALUE; var maxLon = -Double.MAX_VALUE

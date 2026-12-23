@@ -2,12 +2,14 @@ package com.pace.elite
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -118,23 +120,31 @@ internal fun DailyLoadChart(activities: JSONArray, dark: Boolean) {
     val missing = days.sumOf { d -> d.entries.count { it.load == null } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("累计负荷", color = c.onBackgroundVariant, style = PaceT.Micro)
-            Text(total.loadText(), color = PaceN.display(dark), style = PaceT.MonoBold.copy(fontSize = 18.sp))
-            Text("${days.first().date.axisLabel} – ${today.axisLabel}", color = c.onBackgroundVariant, style = PaceT.Micro)
+            Text("累计负荷", color = c.onBackgroundVariant, style = PaceT.Meta)
+            Spacer(Modifier.height(4.dp))
+            Text(total.loadText(), color = PaceN.display(dark), style = PaceT.HeroMono)
+            Spacer(Modifier.height(2.dp))
+            Text("${days.first().date.axisLabel} – ${today.axisLabel}", color = c.onBackgroundVariant, style = PaceT.Meta)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(7, 28).forEach { n ->
-                PaceChoiceChip("$n 天", selected = n == count, onClick = { count = n })
+                val on = n == count
+                Box(
+                    Modifier.elasticPress(depth = .03f).clip(RoundedCornerShape(PaceN.ControlRadius))
+                        .clickable(role = Role.Button) { count = n }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "$n 天", color = if (on) PaceN.display(dark) else c.onBackgroundVariant,
+                        style = PaceT.Meta.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal), maxLines = 1
+                    )
+                }
             }
         }
     }
     Spacer(Modifier.height(14.dp))
     if (total == null && missing == 0) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PaceGlyphMatrix(PaceMatrixGlyph.Sound, Modifier.size(48.dp), tint = c.onBackgroundVariant, wakeKey = "load-empty:$count")
-            Spacer(Modifier.width(12.dp))
-            Text("近 $count 天没有已同步的活动。", color = c.onBackgroundVariant, fontSize = 12.sp)
-        }
+        Text("近 $count 天没有已同步的活动。", color = c.onBackgroundVariant, style = PaceT.Body15)
         return
     }
     LoadColumns(days, selected, dark) { selected = it }
@@ -143,29 +153,32 @@ internal fun DailyLoadChart(activities: JSONArray, dark: Boolean) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(kind.tint(dark)))
                 Spacer(Modifier.width(4.dp))
-                Text(kind.label, color = c.onBackgroundVariant, fontSize = 11.sp)
+                Text(kind.label, color = c.onBackgroundVariant, style = PaceT.Meta)
             }
         }
     }
-    if (missing > 0) Text("有 $missing 次活动未提供负荷，未计入累计值。", color = c.onBackgroundVariant, fontSize = 11.sp)
-    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(c.onBackground.copy(alpha = .08f)))
+    if (missing > 0) Text("有 $missing 次活动未提供负荷，未计入累计值。", color = c.onBackgroundVariant, style = PaceT.Meta)
+    PaceHairline(dark, Modifier.padding(vertical = 8.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("${day.date.monthValue} 月 ${day.date.dayOfMonth} 日", color = c.onBackground, fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text("当日负荷  ${day.total.loadText()}", color = c.onBackground, style = PaceT.MonoBold.copy(fontSize = 13.sp))
+        Text(
+            "${day.date.monthValue} 月 ${day.date.dayOfMonth} 日", color = PaceN.display(dark),
+            style = PaceT.ItemTitle, modifier = Modifier.weight(1f)
+        )
+        Text("当日负荷 ${day.total.loadText()}", color = PaceN.display(dark), style = PaceT.Value15)
     }
     if (day.entries.isEmpty()) {
-        Text("当日没有已同步的活动", color = c.onBackgroundVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+        Text("当日没有已同步的活动", color = c.onBackgroundVariant, style = PaceT.Meta, modifier = Modifier.padding(top = 6.dp))
     }
     for (entry in day.entries) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(entry.kind.tint(dark)))
             Spacer(Modifier.width(7.dp))
             Column(Modifier.weight(1f)) {
-                Text(entry.activity, color = c.onBackground, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("训练效益 · ${entry.benefit}", color = c.onBackgroundVariant, fontSize = 11.sp)
+                Text(entry.activity, color = c.onBackground, style = PaceT.Body15, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("训练效益 · ${entry.benefit}", color = c.onBackgroundVariant, style = PaceT.Meta, maxLines = 1)
             }
-            Text(entry.load.loadText(), color = c.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(10.dp))
+            Text(entry.load.loadText(), color = PaceN.display(dark), style = PaceT.Value15, maxLines = 1)
         }
     }
 }
@@ -184,7 +197,7 @@ private fun LoadColumns(days: List<LoadDay>, selected: Int, dark: Boolean, onSel
     Row(Modifier.fillMaxWidth()) {
         Column(Modifier.height(170.dp).padding(end = 6.dp), verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.End) {
-            for (tick in 4 downTo 0) Text((tick * step).loadText(), color = label, fontSize = 10.sp, lineHeight = 14.sp)
+            for (tick in 4 downTo 0) Text((tick * step).loadText(), color = label, style = PaceT.Meta)
         }
         Column(Modifier.weight(1f)) {
             Canvas(Modifier.fillMaxWidth().height(170.dp).semantics {
@@ -234,9 +247,9 @@ private fun LoadColumns(days: List<LoadDay>, selected: Int, dark: Boolean, onSel
                 drawCircle(accent, 2.5.dp.toPx(), Offset(slot * (selected + .5f), bottom + 4.dp.toPx()))
             }
             Row(Modifier.fillMaxWidth()) {
-                Text(days.first().date.axisLabel, color = label, fontSize = 10.sp)
-                Text("点按或横滑查看", color = label, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                Text(days.last().date.axisLabel, color = label, fontSize = 10.sp)
+                Text(days.first().date.axisLabel, color = label, style = PaceT.Meta)
+                Text("点按或横滑查看", color = label, style = PaceT.Meta, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Text(days.last().date.axisLabel, color = label, style = PaceT.Meta)
             }
         }
     }

@@ -90,7 +90,8 @@ public class GarminService {
         synchronized (prefs) {
             prefs.edit().remove("accessToken").remove("refreshToken").remove("expiresAt")
                     .remove("oauth1Token").remove("oauth1Secret").remove("account").remove("cacheAccount")
-                    .remove("syncedAt").remove("lastError").apply();
+                    .remove("syncedAt").remove("lastError")
+                    .remove("historyResumeOffset").remove("historyResumeBefore").apply();
         }
     }
 
@@ -181,7 +182,9 @@ public class GarminService {
             storeAccessToken(prefs.edit().putString("oauth1Token", oauth1[0])
                     .putString("oauth1Secret", oauth1[1])
                     .putString("consumerKey", consumerKey).putString("consumerSecret", consumerSecret)
-                    .putString("account", account).putString("cacheAccount", identity).remove("lastError").remove("syncedAt"), oauth2);
+                    .putString("account", account).putString("cacheAccount", identity)
+                    .remove("lastError").remove("syncedAt")
+                    .remove("historyResumeOffset").remove("historyResumeBefore"), oauth2);
         }
         return new JSONObject().put("account", account).toString();
     }
@@ -1252,43 +1255,233 @@ public class GarminService {
         }
     }
 
-    private JSONArray fetchActivities(LocalDate since, LocalDate today, boolean incremental) throws Exception {
-        JSONArray activities = new JSONArray();
-        Set<String> ids = new HashSet<>();
-        int pageSize = incremental ? 50 : 100;
-        String filter = incremental ? "&startDate=" + since + "&endDate=" + today : "";
-        // Initial / backfill sync walks the complete activity history; deltas keep their bounded window.
-        for (int page = 0; page < (incremental ? 40 : 500); page++) {
-            String body = apiGet("/activitylist-service/activities/search/activities?start="
-                    + (page * pageSize) + "&limit=" + pageSize + filter);
-            if (body == null) return activities; // HTTP 204
+    private static final String ACTIVITY_SEARCH_PATH = "/activitylist-service/activities/search/activities?";
+    private static final LocalDate HISTORY_FLOOR = LocalDate.of(2007, 1, 1);
+    private static final int HISTORY_WINDOW_DAYS = 30;
+    private static final int HISTORY_WINDOW_BUDGET = 36;
+    private static final String HISTORY_PENDING_NOTICE = "已同步，更早的训练记录仍在补齐，稍后再同步会继续";
+
+    // One activity-list walk. A partial walk keeps every record it already parsed and reports where
+    // to resume, so one odd page can never erase progress or freeze the history at a fixed count.
+    private static final class ActivityFetch {
+        final JSONArray activities = new JSONArray();
+        final Set<String> ids = new HashSet<>();
+        boolean complete;
+        String notice = "";
+        int resumeOffset;
+        String resumeBefore = "";
+    }
+
+    private void appendActivityBatch(ActivityFetch out, JSONArray batch, boolean incremental, LocalDate since) {
+        for (int i = 0; i < batch.length(); i++) {
+            JSONObject raw = batch.optJSONObject(i);
+            if (raw == null) throw new IllegalStateException("佳明活动记录格式无效，请稍后重试");
+            JSONObject act;
+            try {
+                act = normalizeActivity(raw);
+                if (isRun(act) && !act.optBoolean("cadSpm") && halfCadence(act.optDouble("cadence", 0), 0)) {
+                    act.put("cadence", round2(2 * act.optDouble("cadence")));
+                    act.put("cadSpm", true);
+                }
+            } catch (org.json.JSONException malformed) {
+                throw new IllegalStateException("佳明活动记录格式无效，请稍后重试");
+            }
+            String id = act.optString("id", "");
+            if (id.isEmpty() || "null".equals(id)) throw new IllegalStateException("佳明活动缺少 ID，请稍后重试");
+            if (!out.ids.add(id)) continue;
+            String date = act.optString("date", "");
+            if (incremental && since != null && !date.isEmpty() && date.compareTo(since.toString()) < 0) continue;
+            out.activities.put(act);
+        }
+    }
+
+    private static String oldestActivityDate(JSONArray activities) {
+        String oldest = "";
+        for (int i = 0; i < activities.length(); i++) {
+            JSONObject act = activities.optJSONObject(i);
+            String date = act == null ? "" : act.optString("date", "");
+            if (date.length() < 10) continue;
+            if (oldest.isEmpty() || date.compareTo(oldest) < 0) oldest = date;
+        }
+        return oldest;
+    }
+
+    // Newest activity date strictly earlier than `before`, or "" when none exists.
+    private String newestActivityDateBefore(LocalDate before) throws Exception {
+        if (before.isBefore(HISTORY_FLOOR)) return "";
+        String body = apiGet(ACTIVITY_SEARCH_PATH + "start=0&limit=1&startDate=" + HISTORY_FLOOR + "&endDate=" + before);
+        if (body == null || body.trim().isEmpty()) return "";
+        JSONArray rows;
+        try {
+            rows = new JSONArray(body);
+        } catch (org.json.JSONException malformed) {
+            throw new IllegalStateException("佳明活动列表格式无效，已保留上次同步时间");
+        }
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject raw = rows.optJSONObject(i);
+            if (raw == null) continue;
+            JSONObject act;
+            try {
+                act = normalizeActivity(raw);
+            } catch (org.json.JSONException malformed) {
+                throw new IllegalStateException("佳明活动记录格式无效，请稍后重试");
+            }
+            String date = act.optString("date", "");
+            if (!date.isEmpty()) return date;
+        }
+        return "";
+    }
+
+    // Deltas stay bounded and strict: they must never look complete when a page failed.
+    private void fetchDeltaActivities(ActivityFetch out, LocalDate since, LocalDate today) throws Exception {
+        int pageSize = 50;
+        String filter = "&startDate=" + since + "&endDate=" + today;
+        for (int page = 0; page < 40; page++) {
+            String body = apiGet(ACTIVITY_SEARCH_PATH + "start=" + (page * pageSize) + "&limit=" + pageSize + filter);
+            if (body == null) return; // HTTP 204
             JSONArray batch;
             try {
                 batch = new JSONArray(body);
             } catch (org.json.JSONException malformed) {
                 throw new IllegalStateException("佳明活动列表格式无效，已保留上次同步时间");
             }
-            int before = ids.size();
-            for (int i = 0; i < batch.length(); i++) {
-                JSONObject raw = batch.optJSONObject(i);
-                if (raw == null) throw new IllegalStateException("佳明活动记录格式无效，请稍后重试");
-                JSONObject act = normalizeActivity(raw);
-                if (isRun(act) && !act.optBoolean("cadSpm") && halfCadence(act.optDouble("cadence", 0), 0)) {
-                    act.put("cadence", round2(2 * act.optDouble("cadence")));
-                    act.put("cadSpm", true);
-                }
-                String id = act.optString("id", "");
-                if (id.isEmpty() || "null".equals(id)) throw new IllegalStateException("佳明活动缺少 ID，请稍后重试");
-                if (!ids.add(id)) continue;
-                String date = act.optString("date", "");
-                if (incremental && !date.isEmpty() && date.compareTo(since.toString()) < 0) continue;
-                activities.put(act);
-            }
-            if (batch.length() < pageSize) return activities;
-            if (ids.size() == before) throw new IllegalStateException("佳明活动分页重复，请稍后重试");
+            int before = out.ids.size();
+            appendActivityBatch(out, batch, true, since);
+            if (batch.length() < pageSize) return;
+            if (out.ids.size() == before) throw new IllegalStateException("佳明活动分页重复，请稍后重试");
         }
-        if (incremental) throw new IllegalStateException("佳明增量活动过多，已保留上次同步时间");
-        return activities;
+        throw new IllegalStateException("佳明增量活动过多，已保留上次同步时间");
+    }
+
+    // Full history: offset pages first, then a probe. A capped server can answer 204 for deep
+    // offsets while older records exist, so "complete" is only reported after the probe and, when
+    // older records are found, after walking them back in date windows from offset zero.
+    private ActivityFetch fetchActivities(LocalDate since, LocalDate today, boolean incremental,
+                                          int resumeOffset, String resumeBefore) throws Exception {
+        ActivityFetch out = new ActivityFetch();
+        if (incremental) {
+            fetchDeltaActivities(out, since, today);
+            out.complete = true;
+            return out;
+        }
+        if (resumeBefore != null && !resumeBefore.isEmpty()) {
+            backfillOlderWindows(out, LocalDate.parse(resumeBefore));
+            return out;
+        }
+        int pageSize = 100;
+        int base = Math.max(0, resumeOffset);
+        boolean budgetSpent = true;
+        for (int page = 0; page < 500; page++) {
+            int start = base + page * pageSize;
+            String body;
+            try {
+                body = apiGet(ACTIVITY_SEARCH_PATH + "start=" + start + "&limit=" + pageSize);
+            } catch (Exception error) {
+                if (page == 0 && base == 0) throw error;
+                out.notice = HISTORY_PENDING_NOTICE;
+                out.resumeOffset = start;
+                return out;
+            }
+            if (body == null) { budgetSpent = false; break; } // HTTP 204: end of the offset list
+            JSONArray batch;
+            try {
+                batch = new JSONArray(body);
+            } catch (org.json.JSONException malformed) {
+                if (page == 0 && base == 0) throw new IllegalStateException("佳明活动列表格式无效，已保留上次同步时间");
+                out.notice = HISTORY_PENDING_NOTICE;
+                out.resumeOffset = start;
+                return out;
+            }
+            int before = out.ids.size();
+            try {
+                appendActivityBatch(out, batch, false, null);
+            } catch (IllegalStateException malformed) {
+                if (page == 0 && base == 0) throw malformed;
+                out.notice = HISTORY_PENDING_NOTICE;
+                out.resumeOffset = start;
+                return out;
+            }
+            if (batch.length() < pageSize) { budgetSpent = false; break; }
+            // The server ignored `start` and repeated the page: stop paging and use date windows.
+            if (out.ids.size() == before) { budgetSpent = false; break; }
+        }
+        if (budgetSpent) {
+            out.notice = HISTORY_PENDING_NOTICE;
+            out.resumeOffset = base + 500 * pageSize;
+            return out;
+        }
+        String oldest = oldestActivityDate(out.activities);
+        if (oldest.isEmpty()) { out.complete = true; return out; }
+        String older;
+        try {
+            older = newestActivityDateBefore(LocalDate.parse(oldest).minusDays(1));
+        } catch (Exception error) {
+            out.notice = HISTORY_PENDING_NOTICE;
+            return out; // ids are merged again by the store, so a retry from zero loses nothing
+        }
+        if (older.isEmpty()) { out.complete = true; return out; }
+        backfillOlderWindows(out, LocalDate.parse(older));
+        return out;
+    }
+
+    // Walks older history backwards in date windows, paging from offset zero inside each window.
+    // It never relies on deep offsets, so servers that cap them still return the complete history.
+    private void backfillOlderWindows(ActivityFetch out, LocalDate cursor) {
+        for (int window = 0; window < HISTORY_WINDOW_BUDGET; window++) {
+            if (cursor.isBefore(HISTORY_FLOOR)) { out.complete = true; return; }
+            LocalDate start = cursor.minusDays(HISTORY_WINDOW_DAYS - 1L);
+            if (start.isBefore(HISTORY_FLOOR)) start = HISTORY_FLOOR;
+            int got = 0;
+            for (int page = 0; page < 20; page++) {
+                String body;
+                try {
+                    body = apiGet(ACTIVITY_SEARCH_PATH + "start=" + (page * 100) + "&limit=100&startDate="
+                            + start + "&endDate=" + cursor);
+                } catch (Exception error) {
+                    out.notice = HISTORY_PENDING_NOTICE;
+                    out.resumeBefore = cursor.toString();
+                    return;
+                }
+                if (body == null) break;
+                JSONArray batch;
+                try {
+                    batch = new JSONArray(body);
+                } catch (org.json.JSONException malformed) {
+                    out.notice = HISTORY_PENDING_NOTICE;
+                    out.resumeBefore = cursor.toString();
+                    return;
+                }
+                int before = out.ids.size();
+                try {
+                    appendActivityBatch(out, batch, false, null);
+                } catch (IllegalStateException malformed) {
+                    out.notice = HISTORY_PENDING_NOTICE;
+                    out.resumeBefore = cursor.toString();
+                    return;
+                }
+                got += batch.length();
+                if (batch.length() < 100) break;
+                if (out.ids.size() == before) {
+                    out.notice = HISTORY_PENDING_NOTICE;
+                    out.resumeBefore = cursor.toString();
+                    return;
+                }
+            }
+            if (got > 0) { cursor = start.minusDays(1); continue; }
+            // Empty window: jump straight to the next older day that has a record.
+            String older;
+            try {
+                older = newestActivityDateBefore(cursor);
+            } catch (Exception error) {
+                out.notice = HISTORY_PENDING_NOTICE;
+                out.resumeBefore = cursor.toString();
+                return;
+            }
+            if (older.isEmpty()) { out.complete = true; return; }
+            cursor = LocalDate.parse(older);
+        }
+        out.notice = HISTORY_PENDING_NOTICE;
+        out.resumeBefore = cursor.toString();
     }
 
     // Optional watch-specific endpoints may legitimately return no data or be unsupported.
@@ -1437,10 +1630,12 @@ public class GarminService {
         String syncedAt = now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT));
         LocalDate fullStart = today.minusDays(Math.max(1, days) - 1L);
         LocalDate previous = previousSyncDate(lastSync, today, zone);
-        boolean incremental = !forceFullHistory && previous != null && !previous.isBefore(fullStart);
-        LocalDate start = incremental ? previous : fullStart;
+        boolean recentCursor = previous != null && !previous.isBefore(fullStart);
+        boolean incremental = !forceFullHistory && recentCursor;
+        // Health, HRV and delta activities follow the last successful sync only. Backfilling old
+        // activities must never turn a one-day delta into sixty days of health requests.
+        LocalDate start = recentCursor ? previous : fullStart;
         out.put("incremental", incremental);
-        out.put("activityHistoryComplete", !incremental);
         SyncRequests requests = new SyncRequests();
         String account = prefs.getString("account", "");
         String identity = prefs.getString("cacheAccount", account);
@@ -1456,12 +1651,30 @@ public class GarminService {
         JSONObject details = new JSONObject().put("account", account).put("cacheAccount", identity);
         if (profile != null && !field(profile, "fullName").isEmpty()) details.put("name", field(profile, "fullName"));
         out.put("profile", details);
-        out.put("activities", fetchActivities(start, today, incremental));
+        ActivityFetch history;
+        if (incremental) {
+            history = fetchActivities(start, today, true, 0, "");
+        } else {
+            history = fetchActivities(start, today, false,
+                    prefs.getInt("historyResumeOffset", 0), prefs.getString("historyResumeBefore", ""));
+        }
+        out.put("activities", history.activities);
+        out.put("activityHistoryComplete", !incremental && history.complete);
+        synchronized (prefs) {
+            SharedPreferences.Editor cursor = prefs.edit();
+            if (incremental || history.complete) {
+                cursor.remove("historyResumeOffset").remove("historyResumeBefore").apply();
+            } else if (!history.resumeBefore.isEmpty()) {
+                cursor.putString("historyResumeBefore", history.resumeBefore).remove("historyResumeOffset").apply();
+            } else if (history.resumeOffset > 0) {
+                cursor.putInt("historyResumeOffset", history.resumeOffset).remove("historyResumeBefore").apply();
+            }
+        }
 
         String startStr = start.toString();
         String endStr = today.toString();
-        int hrvDays = incremental ? Math.max(7, (int) ChronoUnit.DAYS.between(start, today) + 1)
-                                  : Math.max(days, 60);
+        int hrvDays = recentCursor ? Math.max(7, (int) ChronoUnit.DAYS.between(start, today) + 1)
+                                   : Math.max(days, 60);
         String hrvStartStr = today.minusDays(hrvDays - 1L).toString();
 
         Map<String, JSONObject> hrvByDate = new HashMap<>();
@@ -1624,6 +1837,8 @@ public class GarminService {
         } else {
             out.put("syncedAt", syncedAt);
         }
+        // A pending history backfill is progress information, not an error.
+        if (!history.notice.isEmpty()) out.put("historyNotice", history.notice);
         return out;
     }
 

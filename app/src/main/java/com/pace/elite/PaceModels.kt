@@ -18,6 +18,9 @@ import kotlin.math.roundToInt
 
 private val DOWS = listOf("一", "二", "三", "四", "五", "六", "日")
 
+/** Bump to re-run one full activity-history backfill for installs that closed history too early. */
+internal const val GARMIN_HISTORY_VERSION = 2
+
 /**
  * 个人资料。没有任何预制值：未填写的字段是空字符串 / 0 / -1，
  * 首次启动必须先走完引导，把下面每一项都填好才进入主界面。
@@ -901,7 +904,10 @@ class PaceStore(context: Context) {
             val mergedActs = JSONArray()
             actMap.values.sortedByDescending { it.optString("start", "") }.forEach { mergedActs.put(it) }
             garmin.put("activities", mergedActs)
-            if (result.optBoolean("activityHistoryComplete", false)) garmin.put("historyComplete", true)
+            if (result.optBoolean("activityHistoryComplete", false)) {
+                garmin.put("historyComplete", true)
+                garmin.put("historyVersion", GARMIN_HISTORY_VERSION)
+            }
             val hmap = LinkedHashMap<String, JSONObject>()
             val old = garmin.optJSONArray("health") ?: JSONArray()
             for (i in 0 until old.length()) {

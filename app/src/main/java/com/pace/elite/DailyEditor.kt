@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,11 +72,15 @@ internal fun DailyDateRow(iso: String, today: String, change: (String) -> Unit) 
 }
 
 @Composable
-internal fun DailyFields(iso: String, record: JSONObject?, onSave: (JSONObject) -> Unit, onClear: () -> Unit) {
+internal fun DailyFields(
+    iso: String, record: JSONObject?, onSave: (JSONObject) -> Unit, onClear: () -> Unit,
+    savePrimary: Boolean = true
+) {
     val c = MiuixTheme.colorScheme
+    val dark = c.onBackground.luminance() > .5f
     val focus = LocalFocusManager.current
     // Keep only changed fields in the draft. A background sync may refresh the rest while editing.
-    var draft by rememberSaveable(iso) { mutableStateOf(hashMapOf<String,String>()) }
+    var draft by rememberSaveable(iso) { mutableStateOf(hashMapOf<String, String>()) }
     var clearing by remember(iso, record) { mutableStateOf(false) }
     var sleepExpanded by rememberSaveable(iso) { mutableStateOf(false) }
     val original = remember(record) {
@@ -91,44 +96,46 @@ internal fun DailyFields(iso: String, record: JSONObject?, onSave: (JSONObject) 
         draft = HashMap(draft).apply { put(key, value) }
     }
     val input = parseDailyInput(fields)
-    Column {
+    Column(Modifier.fillMaxWidth()) {
         dailyFields.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 pair.forEach { field ->
                     val key = field.key
-                    V4Field("${field.name} · ${field.hint}", fields.getValue(key), { edit(key, it) }, Modifier.weight(1f),
-                        KeyboardType.Number, placeholder = "未记录")
+                    PaceFormField(
+                        "${field.name} · ${field.hint}", fields.getValue(key), { edit(key, it) },
+                        Modifier.weight(1f), KeyboardType.Number, placeholder = "未记录"
+                    )
                 }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         Row(
-            Modifier.fillMaxWidth().clickable { sleepExpanded = !sleepExpanded }
-                .padding(vertical = 10.dp),
+            Modifier.fillMaxWidth().clickable { sleepExpanded = !sleepExpanded }.padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("睡眠质量 · ${if (fields.getValue("sleepQuality") == "low") "低" else "高"}",
-                color = c.onBackground, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(
+                "睡眠质量 · ${if (fields.getValue("sleepQuality") == "low") "低" else "高"}",
+                color = c.onBackground, style = PaceT.Body15, modifier = Modifier.weight(1f)
+            )
             FoldIndicator(sleepExpanded)
         }
         PaceReveal(sleepExpanded) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                V4Button("高质量", Modifier.weight(1f), primary = fields.getValue("sleepQuality") != "low") {
-                    draft = HashMap(draft).apply { put("sleepQuality", "high") }
-                }
-                V4Button("低质量", Modifier.weight(1f), primary = fields.getValue("sleepQuality") == "low") {
-                    draft = HashMap(draft).apply { put("sleepQuality", "low") }
-                }
-            }
+            PaceSegmentedChoice(
+                options = listOf("high" to "高质量", "low" to "低质量"),
+                selected = fields.getValue("sleepQuality"),
+                onSelect = { draft = HashMap(draft).apply { put("sleepQuality", it) } }
+            )
         }
-        V4Field("备注", fields.getValue("note"), { edit("note", it) }, placeholder = "训练感受（可选）")
-        input.issue?.let { Text(it, color = c.primary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 5.dp)) }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(10.dp))
+        PaceFormField("备注", fields.getValue("note"), { edit("note", it) }, placeholder = "训练感受（可选）")
+        input.issue?.let { PaceFormNote(it, dark, alert = true) }
+        Spacer(Modifier.height(12.dp))
         if (clearing) {
-            Text("清空 $iso 的本地恢复记录？", color = c.onBackground, fontSize = 13.sp)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                V4Button("取消", Modifier.weight(1f), primary = false) { clearing = false }
-                V4Button("确认清空", Modifier.weight(1f)) {
+            Text("清空 $iso 的本地恢复记录？", color = PaceN.display(dark), style = PaceT.Body15)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                V4Button("取消", Modifier.weight(1f), primary = false, dark = dark) { clearing = false }
+                V4Button("确认清空", Modifier.weight(1f), primary = false, signal = true, dark = dark) {
                     focus.clearFocus()
                     clearing = false
                     draft = hashMapOf()
@@ -136,13 +143,17 @@ internal fun DailyFields(iso: String, record: JSONObject?, onSave: (JSONObject) 
                 }
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                V4Button("保存记录", Modifier.weight(1f), enabled = input.row != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                V4Button(
+                    "保存记录", Modifier.weight(1f), primary = savePrimary,
+                    enabled = input.row != null, dark = dark, dot = PaceDotGlyph.Check
+                ) {
                     focus.clearFocus()
                     input.row?.let(onSave)
                     draft = hashMapOf()
                 }
-                V4Button("清空", primary = false, enabled = record != null || draft.isNotEmpty()) {
+                Spacer(Modifier.width(12.dp))
+                PaceTextAction("清空", dark, enabled = record != null || draft.isNotEmpty()) {
                     focus.clearFocus()
                     clearing = true
                 }
