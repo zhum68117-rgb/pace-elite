@@ -292,6 +292,9 @@ fun V4TemplateScreen(
     var reps by remember { mutableStateOf(template.reps.toString()) }
     var work by remember { mutableStateOf(template.workMin.toString()) }
     var rest by remember { mutableStateOf(template.restMin.toString()) }
+    var pulsesReps by remember { mutableStateOf(template.pulsesReps.toString()) }
+    var pulsesWork by remember { mutableStateOf(template.pulsesWorkMin.toString()) }
+    var pulsesRest by remember { mutableStateOf(template.pulsesRestMin.toString()) }
     var saved by remember { mutableStateOf(false) }
     LazyColumn(
         Modifier.fillMaxSize().imePadding().navigationBarsPadding().pullRebound(),
@@ -311,6 +314,12 @@ fun V4TemplateScreen(
                 onReps = { reps = it; saved = false }, onWork = { work = it; saved = false }, onRest = { rest = it; saved = false }
             )
         }
+        item(key = "pulses") {
+            TemplatePulsesSection(
+                dark = dark, reps = pulsesReps, work = pulsesWork, rest = pulsesRest,
+                onReps = { pulsesReps = it; saved = false }, onWork = { pulsesWork = it; saved = false }, onRest = { pulsesRest = it; saved = false }
+            )
+        }
         item(key = "save") {
             Column(Modifier.fillMaxWidth()) {
                 V4Button(
@@ -321,7 +330,10 @@ fun V4TemplateScreen(
                         e1Min = e1.toIntOrNull() ?: template.e1Min, e2Min = e2.toIntOrNull() ?: template.e2Min,
                         longMin = longMin.toIntOrNull() ?: template.longMin, z3Min = z3.toIntOrNull() ?: template.z3Min,
                         reps = reps.toIntOrNull() ?: template.reps, workMin = work.toIntOrNull() ?: template.workMin,
-                        restMin = rest.toIntOrNull() ?: template.restMin
+                        restMin = rest.toIntOrNull() ?: template.restMin,
+                        pulsesReps = (pulsesReps.toIntOrNull() ?: template.pulsesReps).coerceIn(3, 30),
+                        pulsesWorkMin = (pulsesWork.toIntOrNull() ?: template.pulsesWorkMin).coerceIn(1, 5),
+                        pulsesRestMin = (pulsesRest.toIntOrNull() ?: template.pulsesRestMin).coerceIn(1, 5)
                     ))
                     saved = true
                 }
@@ -331,6 +343,7 @@ fun V4TemplateScreen(
                         val d = TemplatePlan()
                         e1 = d.e1Min.toString(); e2 = d.e2Min.toString(); longMin = d.longMin.toString(); z3 = d.z3Min.toString()
                         reps = d.reps.toString(); work = d.workMin.toString(); rest = d.restMin.toString()
+                        pulsesReps = d.pulsesReps.toString(); pulsesWork = d.pulsesWorkMin.toString(); pulsesRest = d.pulsesRestMin.toString()
                         onSave(d); saved = true
                     }
                 }
@@ -354,8 +367,10 @@ internal fun V4AiScreen(
     val ai = store.data.optJSONObject("ai") ?: JSONObject()
     var baseUrl by remember { mutableStateOf(ai.optString("baseUrl", "https://api.deepseek.com/v1")) }
     var model by remember { mutableStateOf(ai.optString("model", "deepseek-chat")) }
-    var apiKey by remember { mutableStateOf(ai.optString("apiKey", "")) }
+    var apiKey by remember { mutableStateOf(store.aiKey()) }
     var autoAdjust by remember { mutableStateOf(ai.optBoolean("autoAdjust", false)) }
+    var thinkLevel by remember { mutableStateOf(ThinkLevel.of(ai.optString("thinkLevel", "mid"))) }
+    var webSearch by remember { mutableStateOf(ai.optBoolean("webSearch", true)) }
     var asking by remember { mutableStateOf(false) }
     val busy = asking || planRunner.busy
     var saved by remember { mutableStateOf(false) }
@@ -382,10 +397,11 @@ internal fun V4AiScreen(
         }
     }
     fun persistConfig() {
+        val blob = SecretStore.encrypt(apiKey)   // API Key 只以 Keystore 密文落盘
         store.mutate { st ->
-            st.put("ai", JSONObject().apply {
-                put("baseUrl", baseUrl); put("model", model); put("apiKey", apiKey); put("autoAdjust", autoAdjust)
-            })
+            val cfg = st.optJSONObject("ai") ?: JSONObject().also { st.put("ai", it) }
+            cfg.put("baseUrl", baseUrl); cfg.put("model", model); cfg.put("autoAdjust", autoAdjust)
+            cfg.put("apiKey", blob)
         }
     }
     fun saveConfig() {
@@ -400,7 +416,8 @@ internal fun V4AiScreen(
         scope.launch {
             try {
                 val url = baseUrl.trimEnd('/') + "/chat/completions"
-                val txt = withContext(Dispatchers.IO) { GarminService.postChatPublic(url, apiKey, model, systemPrompt, prompt) }
+                val raw = withContext(Dispatchers.IO) { GarminService.postChatPublic(url, apiKey, model, systemPrompt, prompt) }
+                val txt = CoachMemory.strip(raw)
                 answer = txt
                 onDone(txt)
             } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -414,6 +431,13 @@ internal fun V4AiScreen(
     }
 
     val aiEnabled = canPlan && apiKey.isNotBlank() && !busy
+    val suggestion = store.planSuggestion()
+    val beliefs = remember(store.data) {
+        CoachMemory.list(store.data).sortedWith(
+            compareByDescending<JSONObject> { it.optString("status", "active") != "retired" }
+                .thenByDescending { it.optInt("confidence", 0) }
+        )
+    }
     LazyColumn(
         Modifier.fillMaxSize().imePadding().navigationBarsPadding().pullRebound(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 40.dp),
@@ -422,24 +446,60 @@ internal fun V4AiScreen(
         item(key = "access") {
             AiAccessSection(
                 dark = dark, baseUrl = baseUrl, model = model, apiKey = apiKey, autoAdjust = autoAdjust, saved = saved,
+                thinkLevel = thinkLevel, webSearch = webSearch,
                 onBaseUrl = { baseUrl = it; saved = false },
                 onModel = { model = it; saved = false },
                 onApiKey = { apiKey = it; saved = false },
                 onAutoAdjust = { autoAdjust = it; saved = false },
+                onThinkLevel = { v ->
+                    thinkLevel = v
+                    store.mutate { st ->
+                        val cfg = st.optJSONObject("ai") ?: JSONObject().also { st.put("ai", it) }
+                        cfg.put("thinkLevel", v.key)
+                    }
+                },
+                onWebSearch = { v ->
+                    webSearch = v
+                    store.mutate { st ->
+                        val cfg = st.optJSONObject("ai") ?: JSONObject().also { st.put("ai", it) }
+                        cfg.put("webSearch", v)
+                    }
+                },
                 onSave = { saveConfig() }
             )
+        }
+        if (suggestion != null) {
+            item(key = "suggestion") {
+                AiSuggestionSection(
+                    dark = dark, suggestion = suggestion,
+                    onApply = {
+                        var msg = ""
+                        store.mutate { msg = CoachPlanCodec.applySuggestion(it, profile) }
+                        onToast(msg)
+                    },
+                    onDismiss = { store.clearPlanSuggestion(); onToast("已丢弃 AI 建议") }
+                )
+            }
         }
         item(key = "model") {
             AiModelSection(
                 dark = dark, canPlan = canPlan, notice = todayDay.dynDetail,
                 presetName = currentPreset.name, presetSummary = currentPreset.summary,
                 reason = coach.optString("modelReason", ""), busy = busy, enabled = aiEnabled,
+                primary = suggestion == null,
                 onInit = { persistConfig(); planRunner.start(manual = true, initialize = true, notify = onToast) },
                 onLocalRefresh = {
                     val msg = CoachKnowledge.localAdapt(store, profile, template, todayIso)
                     answer = msg
                     onToast(msg)
                 }
+            )
+        }
+        item(key = "beliefs") {
+            AiBeliefsSection(
+                dark = dark, beliefs = beliefs,
+                onDelete = { id -> store.mutate { st -> CoachMemory.remove(st, id) } },
+                onClear = { store.mutate { st -> CoachMemory.clear(st) } }
             )
         }
         item(key = "today") {
@@ -452,7 +512,7 @@ internal fun V4AiScreen(
                     if (todayDay.dynStatus in setOf("red", "amber")) {
                         answer = todayDay.dynDetail + "\n" + todayDay.items.firstOrNull()?.note.orEmpty()
                     } else {
-                        val prompt = CoachKnowledge.buildContext(store.data, profile, template, todayIso) +
+                        val prompt = CoachKnowledge.buildContext(store.data, profile, template, todayIso, "今日训练建议 恢复 强度 怎么练") +
                             "\n【任务】请结合以上全部数据，给出简洁可执行的今日训练与恢复建议（3条以内），不做医疗诊断。"
                         ask(prompt, CoachKnowledge.chatSystemPrompt()) { txt ->
                             store.mutate { it.put("aiSummary", txt) }
@@ -464,7 +524,7 @@ internal fun V4AiScreen(
             )
         }
         item(key = "note") {
-            PaceFormNote("知识库基于 Bompa 周期化、Daniels 跑步、NSCA 速度与爆发力、运动康复与近年双阈值/HRV 文献；API Key 仅保存在本机；建议不构成医疗诊断。", dark)
+            PaceFormNote("知识库基于 Bompa 周期化、Daniels 跑步、NSCA 速度与爆发力、运动康复与近年双阈值/HRV 文献（证据 A/B/C 分级）。教练对话在输入框上方可切换思考强度（低/中/高）与联网：联网时检索 Europe PMC / OpenAlex 免费文献并校验引用，无网或 0 命中自动退回本地知识卡。API Key 仅保存在本机；建议不构成医疗诊断。", dark)
         }
     }
 }

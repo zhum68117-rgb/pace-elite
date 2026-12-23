@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -21,7 +22,7 @@ internal class CoachPlanRunner(private val store: PaceStore, private val scope: 
 
     fun start(manual: Boolean, initialize: Boolean, notify: (String) -> Unit) {
         val ai = store.data.optJSONObject("ai") ?: return
-        if (ai.optString("apiKey", "").isBlank() || (!manual && !ai.optBoolean("autoAdjust", false))) return
+        if (store.aiKey().isBlank() || (!manual && !ai.optBoolean("autoAdjust", false))) return
         reassess = reassess || initialize
         if (busy) {
             pending = true
@@ -37,7 +38,7 @@ internal class CoachPlanRunner(private val store: PaceStore, private val scope: 
                     val snapshot = store.data
                     val config = snapshot.optJSONObject("ai") ?: break
                     if (!explicit && !config.optBoolean("autoAdjust", false)) break
-                    val key = config.optString("apiKey", "").trim()
+                    val key = store.aiKey()
                     if (key.isBlank()) break
                     val date = LocalDate.now().toString()
                     val profile = store.profile()
@@ -72,9 +73,13 @@ internal class CoachPlanRunner(private val store: PaceStore, private val scope: 
                             date != LocalDate.now().toString() || snapshot !== store.data -> "日期或资料已变，未采用旧回复，保留当前课表。"
                             response == null -> "AI 两次回复均未通过课表校验，已保留原计划。"
                             else -> {
-                                var result = ""
-                                store.mutate { result = CoachPlanCodec.install(it, profile, template, response) }
-                                result
+                                var built: JSONObject? = null
+                                store.mutate { st ->
+                                    built = CoachPlanCodec.buildSuggestion(st, profile, template, response)
+                                    if (built != null) st.put("dayPlanSuggestions", built)
+                                }
+                                if (built == null) "课表超出本期训练日期，未生成建议。"
+                                else "AI 建议已生成，请在 AI 教练配置页确认应用。"
                             }
                         }
                     } catch (cancel: CancellationException) {

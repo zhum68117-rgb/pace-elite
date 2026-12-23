@@ -92,7 +92,7 @@ internal fun TrainingStatusSection(
     Column(Modifier.fillMaxWidth()) {
         PaceSectionHeader(
             "STATUS", PaceDotGlyph.TrainingLoad, dark,
-            right = when { !connected -> null; syncing -> "同步中…"; else -> "同步" },
+            right = when { !connected -> null; syncing -> "同步中…"; else -> "全部同步" },
             onRight = if (!connected || syncing) null else onSync
         )
         if (!connected) {

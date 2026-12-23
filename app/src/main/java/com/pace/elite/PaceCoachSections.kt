@@ -6,10 +6,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -23,14 +27,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +62,14 @@ import kotlin.math.sin
  * conversation thread. The composer stays docked above the tab bar in both states.
  */
 
-internal data class CoachChatMessage(val role: String, val text: String)
+internal data class CoachChatMessage(
+    val role: String,
+    val text: String,
+    val sources: List<ResearchSource> = emptyList(),
+    val note: String = "",
+    /** 对应 store 里 aiLog 的下标（用于单条删除），非 store 来源的消息为 -1。 */
+    val logIndex: Int = -1
+)
 
 @Composable
 internal fun CoachBriefingHeader(
@@ -311,9 +332,12 @@ internal fun CoachTrainingSection(
 internal fun CoachChatTopBar(
     dark: Boolean,
     onBackToBriefing: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canClear: Boolean = false,
+    onClear: (() -> Unit)? = null
 ) {
     val c = MiuixTheme.colorScheme
+    var confirmClear by remember { mutableStateOf(false) }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
@@ -332,10 +356,25 @@ internal fun CoachChatTopBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        Text("AI 对话", color = c.onBackgroundVariant, style = PaceT.Meta)
+        if (canClear && onClear != null) {
+            Text(
+                if (confirmClear) "确认清空？" else "清空对话",
+                color = if (confirmClear) PaceN.accentText(dark) else c.onBackgroundVariant,
+                style = PaceT.Meta,
+                modifier = Modifier.testTag("coach_clear")
+                    .elasticPress(depth = .03f).clip(RoundedCornerShape(PaceN.ControlRadius))
+                    .clickable(role = Role.Button) {
+                        if (confirmClear) { confirmClear = false; onClear() } else confirmClear = true
+                    }
+                    .padding(horizontal = 6.dp, vertical = 8.dp)
+            )
+        } else {
+            Text("AI 对话", color = c.onBackgroundVariant, style = PaceT.Meta)
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CoachChatThread(
     messages: List<CoachChatMessage>,
@@ -343,7 +382,11 @@ internal fun CoachChatThread(
     error: String?,
     dark: Boolean,
     onOpenAi: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDelete: (Int) -> Unit = {},
+    suggestion: JSONObject? = null,
+    onApplySuggestion: () -> Unit = {},
+    onDismissSuggestion: () -> Unit = {}
 ) {
     val c = MiuixTheme.colorScheme
     val state = rememberLazyListState()
@@ -353,7 +396,7 @@ internal fun CoachChatThread(
     }
     LazyColumn(
         state = state,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().testTag("coach_thread"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -372,7 +415,34 @@ internal fun CoachChatThread(
             }
         }
         itemsIndexed(messages, key = { index, _ -> index }) { _, message ->
-            CoachMessageBubble(message, dark)
+            Box(
+                Modifier.fillMaxWidth().testTag("coach_msg")
+                    .combinedClickable(onClick = {}, onLongClick = {
+                        if (message.logIndex >= 0) onDelete(message.logIndex)
+                    })
+            ) {
+                CoachMessageBubble(message, dark)
+            }
+        }
+        if (suggestion != null) {
+            item(key = "plan_suggestion") {
+                Column(
+                    Modifier.fillMaxWidth().testTag("coach_plan_suggestion")
+                        .clip(RoundedCornerShape(PaceN.ControlRadius))
+                        .border(1.dp, PaceN.borderVisible(dark), RoundedCornerShape(PaceN.ControlRadius))
+                        .padding(12.dp)
+                ) {
+                    Text("教练建议修改今日课表", color = c.onBackgroundVariant, style = PaceT.Meta)
+                    Spacer(Modifier.height(4.dp))
+                    Text(suggestion.optString("summary", ""), color = c.onBackground, style = PaceT.Body15)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        V4Button("应用到今日课表", Modifier.weight(1f), primary = true, dark = dark, compact = true) { onApplySuggestion() }
+                        Spacer(Modifier.width(8.dp))
+                        PaceTextAction("忽略", dark) { onDismissSuggestion() }
+                    }
+                }
+            }
         }
         if (sending) {
             item(key = "typing") {
@@ -440,6 +510,75 @@ private fun CoachMessageBubble(message: CoachChatMessage, dark: Boolean) {
                 ) {
                     PaceMarkdownText(message.text, dark, color = c.onBackground)
                 }
+                if (message.note.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(message.note, color = c.onBackgroundVariant, style = PaceT.Meta)
+                }
+                if (message.sources.isNotEmpty()) {
+                    CoachSourceList(message.sources, dark)
+                }
+            }
+        }
+    }
+}
+
+/** 回答下方的可折叠来源清单：点标题展开/收起，点条目用系统浏览器打开原文。 */
+@Composable
+private fun CoachSourceList(sources: List<ResearchSource>, dark: Boolean) {
+    val c = MiuixTheme.colorScheme
+    val ctx = LocalContext.current
+    var open by remember(sources) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Row(
+            Modifier.testTag("coach_sources").elasticPress(depth = .03f).clip(RoundedCornerShape(PaceN.ControlRadius))
+                .clickable(role = Role.Button) { open = !open }
+                .padding(horizontal = 2.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("来源 (${sources.size})", color = c.onBackgroundVariant, style = PaceT.Meta)
+            Spacer(Modifier.width(6.dp))
+            Canvas(Modifier.size(9.dp, 6.dp)) {
+                val stroke = 1.3.dp.toPx()
+                val col = c.onBackgroundVariant
+                if (open) {
+                    drawLine(col, Offset(0f, size.height * .75f), Offset(size.width * .5f, size.height * .25f), stroke, StrokeCap.Round)
+                    drawLine(col, Offset(size.width * .5f, size.height * .25f), Offset(size.width, size.height * .75f), stroke, StrokeCap.Round)
+                } else {
+                    drawLine(col, Offset(0f, size.height * .25f), Offset(size.width * .5f, size.height * .75f), stroke, StrokeCap.Round)
+                    drawLine(col, Offset(size.width * .5f, size.height * .75f), Offset(size.width, size.height * .25f), stroke, StrokeCap.Round)
+                }
+            }
+        }
+        if (open) {
+            sources.forEach { src ->
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button, enabled = src.url.isNotBlank()) {
+                            if (src.url.isNotBlank()) {
+                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
+                            }
+                        }
+                        .padding(vertical = 8.dp)
+                ) {
+                    Text(
+                        "${src.n}. ${src.title}", color = c.onBackground, style = PaceT.Body15,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val meta = ArrayList<String>()
+                    if (src.journal.isNotBlank()) meta += src.journal
+                    if (src.year > 0) meta += src.year.toString()
+                    if (src.pmid.isNotBlank()) meta += "PMID ${src.pmid}"
+                    else if (src.doi.isNotBlank()) meta += "DOI ${src.doi}"
+                    if (meta.isNotEmpty()) {
+                        Text(
+                            meta.joinToString(" · ") + if (src.url.isNotBlank()) "  ↗" else "",
+                            color = c.onBackgroundVariant, style = PaceT.Meta,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (src != sources.last()) PaceHairline(dark)
             }
         }
     }
@@ -471,13 +610,66 @@ internal fun CoachComposer(
     onSend: () -> Unit,
     sending: Boolean,
     dark: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    phase: String = "",
+    thinkLevel: ThinkLevel = ThinkLevel.MID,
+    onThinkLevel: (ThinkLevel) -> Unit = {},
+    webSearch: Boolean = true,
+    onWebSearch: (Boolean) -> Unit = {},
+    onStop: () -> Unit = {}
 ) {
     val c = MiuixTheme.colorScheme
     val canSend = value.isNotBlank() && !sending
     val shape = RoundedCornerShape(PaceN.ControlRadius)
     Column(modifier.fillMaxWidth().background(PaceN.bg(dark))) {
         PaceHairline(dark)
+        if (phase.isNotBlank()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(phase, color = c.onBackgroundVariant, style = PaceT.Meta)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PaceSegmentedChoice(
+                options = listOf(
+                    ThinkLevel.LOW.key to "低",
+                    ThinkLevel.MID.key to "中",
+                    ThinkLevel.HIGH.key to "高"
+                ),
+                selected = thinkLevel.key,
+                onSelect = { onThinkLevel(ThinkLevel.of(it)) },
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(10.dp))
+            Row(
+                Modifier.testTag("coach_web_toggle")
+                    .semantics {
+                        contentDescription = "联网检索"
+                        stateDescription = if (webSearch) "已开启" else "已关闭"
+                    }
+                    .elasticPress(depth = .03f).clip(RoundedCornerShape(PaceN.ControlRadius))
+                    .clickable(role = Role.Switch) { onWebSearch(!webSearch) }
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Canvas(Modifier.size(8.dp)) {
+                    val r = size.minDimension / 2f
+                    if (webSearch) drawCircle(PaceN.display(dark), r)
+                    else drawCircle(PaceN.disabled(dark), r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (webSearch) "联网" else "离线",
+                    color = if (webSearch) PaceN.display(dark) else c.onBackgroundVariant,
+                    style = PaceT.Meta
+                )
+            }
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Bottom
@@ -491,7 +683,7 @@ internal fun CoachComposer(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
                 maxLines = 4,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp)
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).testTag("coach_input")
                     .clip(shape).background(PaceN.surface(dark)).border(1.dp, PaceN.borderVisible(dark), shape)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 decorationBox = { inner ->
@@ -503,20 +695,35 @@ internal fun CoachComposer(
             )
             Spacer(Modifier.width(8.dp))
             Box(
-                Modifier.size(44.dp).clip(CircleShape)
-                    .background(if (canSend) PaceN.display(dark) else PaceN.raised(dark))
+                Modifier.size(44.dp).clip(CircleShape).testTag("coach_send")
+                    .semantics { contentDescription = if (sending) "停止生成" else "发送" }
+                    .background(if (sending || canSend) PaceN.display(dark) else PaceN.raised(dark))
                     .then(
-                        if (canSend) Modifier.elasticPress(depth = .04f).clickable(role = Role.Button, onClick = onSend)
-                        else Modifier
+                        when {
+                            sending -> Modifier.elasticPress(depth = .04f).clickable(role = Role.Button, onClick = onStop)
+                            canSend -> Modifier.elasticPress(depth = .04f).clickable(role = Role.Button, onClick = onSend)
+                            else -> Modifier
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(Modifier.size(18.dp)) {
-                    val color = if (canSend) PaceN.bg(dark) else PaceN.disabled(dark)
-                    val stroke = 1.8.dp.toPx()
-                    drawLine(color, Offset(size.width * .5f, size.height * .82f), Offset(size.width * .5f, size.height * .18f), stroke, StrokeCap.Round)
-                    drawLine(color, Offset(size.width * .24f, size.height * .45f), Offset(size.width * .5f, size.height * .18f), stroke, StrokeCap.Round)
-                    drawLine(color, Offset(size.width * .76f, size.height * .45f), Offset(size.width * .5f, size.height * .18f), stroke, StrokeCap.Round)
+                    val color = if (sending || canSend) PaceN.bg(dark) else PaceN.disabled(dark)
+                    if (sending) {
+                        // 停止生成：实心方块
+                        val side = size.minDimension * .42f
+                        drawRoundRect(
+                            color,
+                            topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f),
+                            size = Size(side, side),
+                            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                        )
+                    } else {
+                        val stroke = 1.8.dp.toPx()
+                        drawLine(color, Offset(size.width * .5f, size.height * .82f), Offset(size.width * .5f, size.height * .18f), stroke, StrokeCap.Round)
+                        drawLine(color, Offset(size.width * .24f, size.height * .45f), Offset(size.width * .5f, size.height * .18f), stroke, StrokeCap.Round)
+                        drawLine(color, Offset(size.width * .76f, size.height * .45f), Offset(size.width * .5f, size.height * .18f), stroke, StrokeCap.Round)
+                    }
                 }
             }
         }

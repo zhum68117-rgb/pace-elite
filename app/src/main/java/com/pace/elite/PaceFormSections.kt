@@ -254,7 +254,7 @@ internal fun ProfileSyncSection(
             }
             Spacer(Modifier.width(8.dp))
             PaceTextAction(
-                if (syncing) "同步中…" else if (connected) "同步佳明" else "连接佳明",
+                if (syncing) "同步中…" else if (connected) "全部同步" else "连接佳明",
                 dark, enabled = !syncing, align = Alignment.CenterEnd
             ) { onSync() }
         }
@@ -446,6 +446,24 @@ internal fun TemplateIntervalSection(
             PaceFormField("阈值组数", reps, onReps, Modifier.weight(1f), KeyboardType.Number)
             PaceFormField("每组 min", work, onWork, Modifier.weight(1f), KeyboardType.Number)
             PaceFormField("休息 min", rest, onRest, Modifier.weight(1f), KeyboardType.Number)
+        }
+    }
+}
+
+/** Template section 3 — short pulses (15×1/1 by default): reps plus work / float minutes. */
+@Composable
+internal fun TemplatePulsesSection(
+    dark: Boolean,
+    reps: String, work: String, rest: String,
+    onReps: (String) -> Unit, onWork: (String) -> Unit, onRest: (String) -> Unit
+) {
+    Column(Modifier.fillMaxWidth()) {
+        PaceSectionHeader("PULSES", PaceDotGlyph.Bolt, dark, right = "$reps 组 · $work/$rest MIN")
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PaceFormField("脉冲组数", reps, onReps, Modifier.weight(1f), KeyboardType.Number)
+            PaceFormField("每组 min", work, onWork, Modifier.weight(1f), KeyboardType.Number)
+            PaceFormField("浮休 min", rest, onRest, Modifier.weight(1f), KeyboardType.Number)
         }
     }
 }

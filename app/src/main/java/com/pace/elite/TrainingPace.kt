@@ -46,6 +46,8 @@ internal class TrainingPace private constructor(private val ranges: Map<String, 
             // Product heuristic, not a measured threshold. Interpolate from resting
             // oxygen cost to a threshold anchor and limit each zone to its intended effort.
             fun seconds(hr: Int, band: ClosedFloatingPointRange<Double>): Int {
+                // 9：心率带改为 HRR 口径后，这里用（zone 心率 − 静息）/（LTHR − 静息）换算成
+                // “相对阈值的努力比例”，所以配速仍然同时受静息心率、阈值心率与成绩预测影响。
                 val ratio = (hr - profile.baseRhr).toDouble() / (profile.lthr - profile.baseRhr)
                 val demand = 3.5 + ratio * (.88 * fitness - 3.5)
                 val cost = fitness * (demand / fitness).coerceIn(band)

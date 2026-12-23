@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -114,13 +115,16 @@ internal fun SettingsConnectionSection(
     connected: Boolean,
     garminState: JSONObject,
     syncing: Boolean,
+    importing: Boolean,
     hasAi: Boolean,
     aiModel: String,
     onSync: () -> Unit,
     onConnect: () -> Unit,
     onLogout: () -> Unit,
+    onImport: () -> Unit,
     onOpenAi: () -> Unit
 ) {
+    val c = MiuixTheme.colorScheme
     val error = garminState.optString("error", "")
     val lastSync = garminState.optString("lastSync", "").replace("T", " ").take(16)
     val account = garminState.optString("account", "").ifBlank { "已连接" }
@@ -130,12 +134,20 @@ internal fun SettingsConnectionSection(
         PaceSettingsRow(
             title = "Garmin Connect 中国区",
             subtitle = if (connected) garminSyncLabel(lastSync, LocalDate.now()) else "未连接",
-            action = if (syncing) "同步中…" else if (connected) "同步" else "连接",
+            action = if (syncing) "同步中…" else if (connected) "全部同步" else "连接",
             actionEnabled = !syncing,
             onAction = { if (connected) onSync() else onConnect() },
             dark = dark,
-            divider = true
+            divider = !connected
         )
+        if (connected) {
+            Text(
+                "进入应用自动同步新数据；「全部同步」重新拉取完整历史记录。",
+                color = c.onBackgroundVariant, style = PaceT.Meta.copy(lineHeight = 16.sp),
+                modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+            )
+            PaceHairline(dark)
+        }
         if (error.isNotBlank()) {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 PaceDotIcon(PaceDotGlyph.Alert, PaceN.accentText(dark), Modifier.size(16.dp))
@@ -154,6 +166,14 @@ internal fun SettingsConnectionSection(
                 dark = dark
             )
         }
+        PaceSettingsRow(
+            title = "导入活动文件",
+            subtitle = if (importing) "正在解析并导入…" else "FIT / TCX / GPX，可 ZIP 打包",
+            action = if (importing) null else "选择文件",
+            actionEnabled = !importing,
+            onAction = if (importing) null else onImport,
+            dark = dark
+        )
         PaceSettingsRow(
             title = "DeepSeek AI 教练",
             subtitle = if (hasAi) aiModel.ifBlank { "已配置" } else "未配置",

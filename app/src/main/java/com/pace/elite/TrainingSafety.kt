@@ -58,7 +58,9 @@ internal object TrainingSafety {
         }
         val ts = fresh("trainingStatus")
         val lb = fresh("loadBalance")
-        val ratio = loadRatio(ts) ?: loadRatio(lb)
+        // 4：佳明没有给 ACWR 时，用本地 EWMA（7 日 / 42 日）从活动负荷自己算。
+        val local = PlanAdapt.loadState(state, iso)?.takeIf { it.samples >= 8 }
+        val ratio = loadRatio(ts) ?: loadRatio(lb) ?: local?.ratio
         val status = statusLabel(ts)
         val warnings = mutableListOf<String>()
         if (ratio != null && ratio > 1.35) warnings += "佳明负荷比偏高（%.2f），结合恢复情况减量".format(Locale.ROOT, ratio)

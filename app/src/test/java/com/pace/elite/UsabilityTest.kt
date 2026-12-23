@@ -49,7 +49,8 @@ class UsabilityTest {
         val profile = testProfile(goalDate = LocalDate.now().plusWeeks(16).toString(), mode="running",injury="无",trainDays=listOf(1,4),longDay=3,qualityDay=4)
         val state = JSONObject().put("coach",JSONObject().put("model","daniels"))
         val second = PlanEngine.generateWeeks(profile,TemplatePlan(),state).first { it.start > iso }
-        assertTrue(second.days[1].rawItems.any { it.segs.any { step -> step.zone == "z4" } })
+        assertTrue(TrainingSafety.isQuality(second.days[1]))
+        assertTrue(second.days[1].rawItems.any { it.segs.any { step -> step.zone in setOf("z3", "z4") } })
         assertTrue(second.days[4].rawItems.single().title.contains("长课"))
     }
 

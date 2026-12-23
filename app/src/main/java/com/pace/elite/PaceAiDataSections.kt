@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +40,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -58,10 +61,14 @@ internal fun AiAccessSection(
     apiKey: String,
     autoAdjust: Boolean,
     saved: Boolean,
+    thinkLevel: ThinkLevel,
+    webSearch: Boolean,
     onBaseUrl: (String) -> Unit,
     onModel: (String) -> Unit,
     onApiKey: (String) -> Unit,
     onAutoAdjust: (Boolean) -> Unit,
+    onThinkLevel: (ThinkLevel) -> Unit,
+    onWebSearch: (Boolean) -> Unit,
     onSave: () -> Unit
 ) {
     val c = MiuixTheme.colorScheme
@@ -94,6 +101,41 @@ internal fun AiAccessSection(
                 )
             }
         }
+        Spacer(Modifier.height(18.dp))
+        Text("默认思考强度", color = c.onBackground, style = PaceT.Body15)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "低：1 条检索 / 3 篇；中：3 条 / 5 篇；高：迭代补查 + 魔鬼代言人",
+            color = c.onBackgroundVariant, style = PaceT.Meta.copy(lineHeight = 16.sp)
+        )
+        Spacer(Modifier.height(10.dp))
+        PaceSegmentedChoice(
+            options = listOf(
+                ThinkLevel.LOW.key to "低",
+                ThinkLevel.MID.key to "中",
+                ThinkLevel.HIGH.key to "高"
+            ),
+            selected = thinkLevel.key,
+            onSelect = { onThinkLevel(ThinkLevel.of(it)) }
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(value = webSearch, role = Role.Switch, onValueChange = onWebSearch)
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(Modifier.padding(top = 2.dp)) { PaceCheckSquare(webSearch, dark) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("联网检索文献", color = c.onBackground, style = PaceT.Body15)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "默认检索 Europe PMC / OpenAlex 并校验引用；无网或 0 命中自动回退本地知识卡。对话输入框上方可临时切换。",
+                    color = c.onBackgroundVariant, style = PaceT.Meta.copy(lineHeight = 16.sp)
+                )
+            }
+        }
         Spacer(Modifier.height(14.dp))
         V4Button(
             if (saved) "配置已保存" else "保存配置",
@@ -113,6 +155,7 @@ internal fun AiModelSection(
     reason: String,
     busy: Boolean,
     enabled: Boolean,
+    primary: Boolean = true,
     onInit: () -> Unit,
     onLocalRefresh: () -> Unit
 ) {
@@ -131,13 +174,68 @@ internal fun AiModelSection(
         Spacer(Modifier.height(16.dp))
         V4Button(
             if (busy) "AI 分析中…" else "AI 评估并初始化训练模型",
-            Modifier.fillMaxWidth(), primary = true, enabled = enabled, dark = dark, dot = PaceDotGlyph.Star
+            Modifier.fillMaxWidth(), primary = primary, enabled = enabled, dark = dark, dot = PaceDotGlyph.Star
         ) { onInit() }
         Spacer(Modifier.height(4.dp))
         PaceTextAction(
             if (busy) "分析中…" else "按本机规则刷新今日课表",
             dark, enabled = canPlan && !busy
         ) { onLocalRefresh() }
+    }
+}
+
+/** Pending AI suggestion: shown for confirmation; nothing reaches the plan until「应用建议」. */
+@Composable
+internal fun AiSuggestionSection(
+    dark: Boolean,
+    suggestion: JSONObject,
+    onApply: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = MiuixTheme.colorScheme
+    val days = suggestion.optJSONArray("days") ?: JSONArray()
+    val shown = minOf(days.length(), 7)
+    Column(Modifier.fillMaxWidth()) {
+        PaceSectionHeader("SUGGESTION", PaceDotGlyph.Star, dark, right = "待应用 · ${days.length()} 天")
+        Spacer(Modifier.height(12.dp))
+        Text(
+            suggestion.optString("summary", "").ifBlank { "AI 已生成新的课表建议" },
+            color = PaceN.display(dark), style = PaceT.HeroTitle, maxLines = 3, overflow = TextOverflow.Ellipsis
+        )
+        val reason = suggestion.optString("reason", "")
+        if (reason.isNotBlank()) PaceFormNote(reason, dark)
+        Spacer(Modifier.height(8.dp))
+        PaceHairline(dark)
+        Spacer(Modifier.height(4.dp))
+        for (i in 0 until shown) {
+            val d = days.optJSONObject(i) ?: continue
+            val items = d.optJSONArray("items") ?: JSONArray()
+            val titles = (0 until items.length()).mapNotNull { k ->
+                items.optJSONObject(k)?.optString("title", "")?.takeIf { it.isNotBlank() }
+            }.joinToString(" + ")
+            Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    d.optString("date", "").take(10), color = c.onBackgroundVariant, style = PaceT.Meta,
+                    modifier = Modifier.width(96.dp), maxLines = 1
+                )
+                Text(
+                    titles.ifBlank { d.optString("role", "") }, color = c.onBackground, style = PaceT.Body15,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                )
+            }
+            if (i < shown - 1) PaceHairline(dark)
+        }
+        Spacer(Modifier.height(14.dp))
+        V4Button("应用建议", Modifier.fillMaxWidth(), primary = true, dark = dark, dot = PaceDotGlyph.Check) { onApply() }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            PaceTextAction("丢弃建议", dark) { onDismiss() }
+        }
+        PaceFormNote(
+            if (suggestion.optString("source", "adjust") == "init")
+                "应用后更新训练模型与接下来的课表；已手动修改或已完成的日期不会被覆盖。"
+            else "应用后只更新今天这一天；已手动修改或已完成的日期不会被覆盖。",
+            dark
+        )
     }
 }
 
@@ -342,6 +440,62 @@ internal fun OverrideOptionsSection(
         if (common.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             PaceFormNote("调整原因 · " + common.joinToString("；"), dark)
+        }
+    }
+}
+
+/** Section — what the coach has come to believe, and let the user correct/forget it. */
+@Composable
+internal fun AiBeliefsSection(
+    dark: Boolean,
+    beliefs: List<JSONObject>,
+    onDelete: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    val c = MiuixTheme.colorScheme
+    val active = beliefs.count { it.optString("status", "active") == "active" }
+    Column(Modifier.fillMaxWidth()) {
+        PaceSectionHeader("COACH BELIEFS", PaceDotGlyph.Grid, dark, right = if (beliefs.isEmpty()) "空" else "$active 条")
+        Spacer(Modifier.height(10.dp))
+        if (beliefs.isEmpty()) {
+            Text(
+                "AI 教练还没有形成长期判断。多聊几次后，它会记住并在证据冲突时修正。",
+                color = c.onBackgroundVariant, style = PaceT.Body15
+            )
+        } else {
+            beliefs.take(30).forEach { b ->
+                val retired = b.optString("status", "active") == "retired"
+                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text(
+                            b.optString("claim", ""),
+                            color = if (retired) c.onBackgroundVariant else c.onBackground,
+                            style = PaceT.Body15, modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "删除", color = c.onBackgroundVariant, style = PaceT.Meta,
+                            modifier = Modifier.testTag("belief_delete_" + b.optString("id", ""))
+                                .elasticPress(depth = .03f).clip(RoundedCornerShape(PaceN.ControlRadius))
+                                .clickable(role = Role.Button) { onDelete(b.optString("id", "")) }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    val meta = ArrayList<String>()
+                    meta += if (retired) "已退休" else "置信 ${b.optInt("confidence", 0)}"
+                    meta += "支持 ${b.optInt("hits", 0)} / 反驳 ${b.optInt("misses", 0)}"
+                    val basis = b.optString("basis", "").trim()
+                    if (basis.isNotEmpty()) meta += basis
+                    Text(meta.joinToString(" · "), color = c.onBackgroundVariant, style = PaceT.Meta)
+                }
+                PaceHairline(dark)
+            }
+            if (beliefs.size > 30) {
+                PaceFormNote("共 ${beliefs.size} 条，仅显示置信度最高的 30 条。", dark)
+            }
+            Spacer(Modifier.height(4.dp))
+            PaceTextAction("清空全部信念", dark) { onClear() }
         }
     }
 }

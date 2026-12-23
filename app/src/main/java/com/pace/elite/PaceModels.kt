@@ -21,6 +21,10 @@ private val DOWS = listOf("一", "二", "三", "四", "五", "六", "日")
 /** Bump to re-run one full activity-history backfill for installs that closed history too early. */
 internal const val GARMIN_HISTORY_VERSION = 2
 
+/** Auto sync stays incremental; manual「全部同步」or an unfinished history forces a full history walk. */
+internal fun garminNeedsFullHistory(manualFull: Boolean, historyComplete: Boolean, historyVersion: Int): Boolean =
+    manualFull || !historyComplete || historyVersion < GARMIN_HISTORY_VERSION
+
 /**
  * 个人资料。没有任何预制值：未填写的字段是空字符串 / 0 / -1，
  * 首次启动必须先走完引导，把下面每一项都填好才进入主界面。
@@ -79,7 +83,10 @@ data class TemplatePlan(
     val z3Min: Int = 20,
     val reps: Int = 5,
     val workMin: Int = 5,
-    val restMin: Int = 2
+    val restMin: Int = 2,
+    val pulsesReps: Int = 15,
+    val pulsesWorkMin: Int = 1,
+    val pulsesRestMin: Int = 1
 )
 
 data class Seg(
@@ -119,7 +126,9 @@ data class PlanDay(
     val dynScore: Int = 100,
     val dynReasons: List<String> = emptyList(),
     val dynDetail: String = "",
-    val manualTitle: String? = null
+    val manualTitle: String? = null,
+    /** "user" for hand-edited days, "ai" for a coach suggestion that was applied, null for generated. */
+    val origin: String? = null
 ) {
     val calendarTitle get() = manualTitle ?: role
     val isNotice get() = items.isEmpty()
@@ -132,7 +141,9 @@ data class PlanWeek(
     val index: Int,
     val label: String,
     val start: String,
-    val days: List<PlanDay>
+    val days: List<PlanDay>,
+    /** 这一周为什么这样调（例：上周完成 92%→递增；连续缺练 2 周→降阶重建）。空串表示没有信号。 */
+    val note: String = ""
 )
 
 data class EvalResult(
@@ -196,6 +207,17 @@ private val HRB = mapOf(
     "rec" to Pair(0.83, 0.91), "run" to Pair(0.78, 0.86)
 )
 
+/**
+ * 9：HRR（储备心率）口径的分区带——LTHR ≈ 85% HRmax 时与 HRB 的生理含义对齐：
+ * e2 在 LT1 以下，z3 = LT1（75–82% HRR），z4 = LT2（84–89% HRR），z5 在 LT2 以上。
+ */
+private val HRR = mapOf(
+    "warm" to Pair(0.50, 0.62), "e1" to Pair(0.60, 0.70),
+    "e2" to Pair(0.68, 0.76), "z3" to Pair(0.76, 0.82),
+    "z4" to Pair(0.84, 0.89), "z5" to Pair(0.90, 1.00),
+    "rec" to Pair(0.58, 0.70), "run" to Pair(0.64, 0.76)
+)
+
 private val sleepText = Regex("睡眠|睡觉|入睡|sleep", RegexOption.IGNORE_CASE)
 
 private fun stripUnselectedSleepText(day: PlanDay, allowLowQuality: Boolean): PlanDay {
@@ -241,6 +263,17 @@ object PlanEngine {
     fun resBase(profile: Profile): Int = profile.resBase
 
     fun hrRange(profile: Profile, zone: String): Pair<Int, Int>? {
+        // 9：有静息心率时用 HRR（Karvonen）分区；缺静息心率才退回 LTHR 百分比旧表。
+        val band = HRR[zone]
+        if (band != null && profile.lthr in 80..240 && profile.baseRhr in 25..120 && profile.baseRhr < profile.lthr * 0.72) {
+            val hrMax = (profile.lthr / 0.885).roundToInt().coerceIn(profile.lthr + 5, 220)
+            val hrr = hrMax - profile.baseRhr
+            if (hrr > 0) {
+                val lo = (profile.baseRhr + hrr * band.first).roundToInt()
+                val hi = (profile.baseRhr + hrr * band.second).roundToInt()
+                if (hi > lo) return lo to hi
+            }
+        }
         val (low, high) = HRB[zone] ?: return null
         if (profile.lthr !in 80..240) return null
         return (profile.lthr * low).roundToInt() to (profile.lthr * high).roundToInt()
@@ -295,12 +328,12 @@ object PlanEngine {
         )
     }
 
-    private fun pulseseqs(p: Profile): List<Seg> {
+    private fun pulseseqs(p: Profile, reps: Int = 15, work: Int = 1, rest: Int = 1): List<Seg> {
         val r = resBase(p).toString()
         val a = mutableListOf(s("热身", 10, r, "6", "82–84", "warm"))
-        for (i in 1..15) {
-            a += s("脉冲 $i", 1, r, "16", "88–92", "z4")
-            a += s("浮休 $i", 1, r, "4", "72–75", "rec")
+        for (i in 1..reps) {
+            a += s("脉冲 $i", work, r, "16", "88–92", "z4")
+            a += s("浮休 $i", rest, r, "4", "72–75", "rec")
         }
         a += s("冷身", 10, r, "2", "78", "warm")
         return a
@@ -329,9 +362,12 @@ object PlanEngine {
 
     private fun testItem() = PlanItem("test", "闸门测试", "闸门测试 · 走跑（约 28min）", segs = gatesegs(), note = "走 5 + 6×(跑 1 / 走 2) + 走 5；7:00–7:30/km、步频 175–180、HR≤155。没过就改 E1 30min。")
 
-    private fun itemsForType(template: TemplatePlan, profile: Profile, type: String, w: Int, scale: Double = 1.0): List<PlanItem> {
-        val deload = w % 4 == 3
-        val growth = min(w % 4, 2)
+    private fun itemsForType(template: TemplatePlan, profile: Profile, type: String, w: Int, scale: Double = 1.0,
+                             stage: WeekStage? = null): List<PlanItem> {
+        val deload = stage?.deload ?: (w % 4 == 3)
+        // 减量周/减量期保强度降容量；上周质量课欠账（qualityGrowth 掉档）时质量课也顺延缩一档。
+        val shrink = stage?.let { it.deload || it.taper || it.qualityGrowth < it.growth } ?: deload
+        val growth = stage?.growth ?: min(w % 4, 2)
         val s = if (scale in 0.5..1.25) scale else 1.0
         val e1 = max(15, ((template.e1Min.coerceIn(15, 90) + if (deload) -5 else growth * 5) * s).roundToInt())
         val e2 = max(15, ((template.e2Min.coerceIn(15, 90) + if (deload) -5 else growth * 5) * s).roundToInt())
@@ -340,20 +376,34 @@ object PlanEngine {
         val work = template.workMin.coerceIn(1, 15)
         val reps = template.reps.coerceIn(1, min(10, 40 / work))
         val rest = template.restMin.coerceIn(1, 8)
+        // 7：阈值课按 目标距离 × 阶段 专项化（组数/单段时长/休息），减量周与减量期保强度降容量。
+        val spec = if (stage != null) PlanAdapt.thresholdSpec(RaceDistance.forGoal(profile.goal), stage.phase, template, shrink) else null
+        val tReps = spec?.reps ?: reps
+        val tWork = spec?.workMin ?: work
+        val tRest = spec?.restMin ?: rest
         val items = when (type) {
             "rest" -> listOf(restItem())
             "rehab" -> listOf(rehabItem())
             "e1" -> listOf(ell("E1 ${e1}min", "E1 $e1", e1segs(profile, e1)))
             "e2" -> listOf(ell("E2 ${e2}min", "E2 $e2", e2segs(profile, e2)))
-            "threshold" -> listOf(ell("阈值 ${reps}×${work}min", "阈值 ${reps}×${work}", z4segs(profile, reps, work, rest)))
-            "subThreshold" -> listOf(ell("可控阈值下 ${reps}×${work}min", "阈值下 ${reps}×${work}",
-                z4segs(profile, reps, work, rest).map { if (it.zone == "z4") it.copy(zone = "z3", label = it.label.replace("Z4", "Z3"), inc = "12") else it },
+            "threshold" -> listOf(ell("阈值 ${tReps}×${tWork}min", "阈值 ${tReps}×${tWork}", z4segs(profile, tReps, tWork, tRest)))
+            "subThreshold" -> listOf(ell("可控阈值下 ${tReps}×${tWork}min", "阈值下 ${tReps}×${tWork}",
+                z4segs(profile, tReps, tWork, tRest).map { if (it.zone == "z4") it.copy(zone = "z3", label = it.label.replace("Z4", "Z3"), inc = "12") else it },
                 "只做一次质量课。以呼吸可控为准，出现疼痛或无法维持动作时停止。"))
             "easyLong" -> listOf(ell("低强度长课 ${lng}min", "长课 $lng", e1segs(profile, lng)))
-            "pulses" -> listOf(ell("短脉冲 15×1/1", "短脉冲 15×1", pulseseqs(profile)))
+            "pulses" -> {
+                val preps = (if (shrink) (template.pulsesReps.coerceIn(3, 30) * 0.6).roundToInt() else template.pulsesReps.coerceIn(3, 30)).coerceIn(3, 30)
+                val pwork = template.pulsesWorkMin.coerceIn(1, 5)
+                val prest = template.pulsesRestMin.coerceIn(1, 5)
+                listOf(ell("短脉冲 ${preps}×$pwork/$prest", "短脉冲 $preps×$pwork", pulseseqs(profile, preps, pwork, prest)))
+            }
             "long" -> listOf(ell("长课 ${lng}min（Z3 ${z3}min）", "长课 $lng", if (z3 == 0) e2segs(profile, lng) else longsegs(profile, lng, z3)))
-            "strengthA" -> listOf(strengthA(), ell("E1 ${e1}min", "E1 $e1", e1segs(profile, e1)))
-            "strengthB" -> listOf(strengthB(), ell("E2 ${e2}min", "E2 $e2", e2segs(profile, e2)))
+            "strengthA" -> listOf(if (stage == null) strengthA() else strengthA().copy(
+                list = PlanAdapt.progressStrength(STRENGTH_A, stage.growth, deload || stage.taper)),
+                ell("E1 ${e1}min", "E1 $e1", e1segs(profile, e1)))
+            "strengthB" -> listOf(if (stage == null) strengthB() else strengthB().copy(
+                list = PlanAdapt.progressStrength(STRENGTH_B, stage.growth, deload || stage.taper)),
+                ell("E2 ${e2}min", "E2 $e2", e2segs(profile, e2)))
             "test" -> listOf(testItem())
             else -> listOf(ell("E1 30min", "E1 30", e1segs(profile, 30)))
         }
@@ -363,14 +413,6 @@ object PlanEngine {
                 segs = item.segs.map { it.copy(res = "–", inc = "–", rpm = "–") },
                 note = "跑步按分段心率与体感控制，轻松段应能交谈。疼痛加重时停止，可改为休息。")
         }
-    }
-
-    private fun phase(w: Int): String = when {
-        w % 4 == 3 -> "减量周"
-        w < 4 -> "基础期"
-        w < 8 -> "专项期"
-        w < 10 -> "强化期"
-        else -> "减量期"
     }
 
     fun hasPrimaryMetrics(rec: JSONObject?): Boolean = rec != null && (
@@ -384,22 +426,41 @@ object PlanEngine {
             rec.optString("sleepQuality", "high") == "low" || TrainingSafety.stopAdvice(rec) != null)
 
     // Never copy a previous day's values into a new day's form, readiness score or prompt.
-    fun recordForDate(state: JSONObject, iso: String): JSONObject? = state.optJSONObject("daily")?.optJSONObject(iso)
+    // 今日自动预填：daily 还没有这一天时，直接读 Garmin 同步来的当天健康行（只读，不写回表单）。
+    fun recordForDate(state: JSONObject, iso: String): JSONObject? {
+        state.optJSONObject("daily")?.optJSONObject(iso)?.let { return it }
+        val health = state.optJSONObject("garmin")?.optJSONArray("health") ?: return null
+        for (i in 0 until health.length()) {
+            val row = health.optJSONObject(i) ?: continue
+            if (row.optString("date", "") == iso) return row
+        }
+        return null
+    }
 
-    fun evaluate(p: Profile, rec: JSONObject): EvalResult {
+    fun evaluate(p: Profile, rec: JSONObject, baseline: HealthBaseline? = null): EvalResult {
         var bad = 0; var warn = 0; var good = 0
         val reasons = mutableListOf<String>()
         TrainingSafety.stopAdvice(rec)?.let { return EvalResult("red", 20, listOf(it), 1, 0, 0) }
         fun has(k: String) = TrainingSafety.metric(rec, k) != null
-        if (has("rhr") && p.baseRhr > 0) {
-            val d = rec.optDouble("rhr") - p.baseRhr
+        // 5：优先用 Garmin 健康数据的滚动基线（≥7 天静息心率 / ≥14 天 HRV），不足才退回资料里的基准值。
+        val rhrBase = baseline?.rhrMean?.takeIf { (baseline.rhrDays >= 7) && it in 25.0..120.0 } ?: p.baseRhr.toDouble()
+        val hrvBase = baseline?.hrvMedian?.takeIf { (baseline.hrvDays >= 14) && it > 0 } ?: p.baseHrv.toDouble()
+        val rollout = baseline != null && baseline.hrvDays >= 14
+        if (has("rhr") && rhrBase > 0) {
+            val d = rec.optDouble("rhr") - rhrBase
             if (d >= 6) { bad++; reasons += "静息心率偏高 +${d.roundToInt()}" }
             else if (d >= 3) { warn++; reasons += "静息心率略高 +${d.roundToInt()}" } else good++
         }
-        if (has("hrv") && p.baseHrv > 0) {
-            val r = rec.optDouble("hrv") / p.baseHrv
-            if (r <= 0.85) { warn++; reasons += "HRV 明显偏低（${(r * 100).roundToInt()}% 基线）" }
-            else if (r <= 0.92) { warn++; reasons += "HRV 略低（${(r * 100).roundToInt()}% 基线）" }
+        if (has("hrv") && hrvBase > 0) {
+            val hrvValue = rec.optDouble("hrv")
+            val r = hrvValue / hrvBase
+            val z: Double? = if (rollout && hrvValue > 0 && baseline != null) {
+                val sd = baseline.hrvSdLn
+                val meanLn = baseline.hrvMeanLn
+                if (sd != null && sd > 0.01 && meanLn != null) (kotlin.math.ln(hrvValue) - meanLn) / sd else null
+            } else null
+            if (r <= 0.85 || (z != null && z <= -1.5)) { warn++; reasons += "HRV 明显偏低（${(r * 100).roundToInt()}% 基线）" }
+            else if (r <= 0.92 || (z != null && z <= -0.8)) { warn++; reasons += "HRV 略低（${(r * 100).roundToInt()}% 基线）" }
             else good++
         }
         if (!has("hrv") || p.baseHrv <= 0) {
@@ -438,13 +499,27 @@ object PlanEngine {
     internal fun effective(p: Profile, day: PlanDay, state: JSONObject, previousQuality: List<String>,
                            model: String, manual: Boolean, deload: Boolean): PlanDay {
         val iso = day.iso
+        // 历史快照：过去的日子（且不是手改/覆盖的日子）用当天冻结下来的判定，不再随今天的状态重算。
+        val todayStr = LocalDate.now().toString()
+        if (!manual && iso < todayStr) {
+            state.optJSONObject("dayEval")?.optJSONObject(iso)?.let { snap ->
+                parseDayPlanStored(iso, snap)?.let { frozen ->
+                    return frozen.copy(
+                        dynStatus = snap.optString("status", "").takeIf { it.isNotBlank() },
+                        dynScore = snap.optInt("score", 100),
+                        dynDetail = snap.optString("detail", frozen.dynDetail)
+                    )
+                }
+            }
+        }
         val rec = recordForDate(state, iso)
-        val ev = rec?.takeIf(::hasMetrics)?.let { evaluate(p, it) }?.takeUnless { it.status == "none" }
+        val baseline = if ((state.optJSONObject("garmin")?.optJSONArray("health")?.length() ?: 0) >= 7) PlanAdapt.healthBaseline(state, iso) else null
+        val ev = rec?.takeIf(::hasMetrics)?.let { evaluate(p, it, baseline) }?.takeUnless { it.status == "none" }
         val gate = CoachKnowledge.trainingGate(state, iso)
         val hard = TrainingSafety.isQuality(day)
         val rehab = TrainingSafety.inRehab(p)
         val reasons = mutableListOf<String>()
-        val today = LocalDate.now().toString()
+        val today = todayStr
         val active = day.items.any { it.type != "rest" }
         val pain = TrainingSafety.metric(rec, "pain")
         val fatigue = TrainingSafety.metric(rec, "fatigue") ?: 0.0
@@ -459,11 +534,15 @@ object PlanEngine {
         if (rehab && (highImpactExercise || minutes > 60)) reasons += "康复期限制冲击动作和过长课时"
         if (hard && (yesterday in previousQuality || lastSix >= if (model == "polarized") 1 else 2))
             reasons += "质量课之间需保留恢复日，限制一周内的次数"
-        if (hard && deload && !manual) reasons += "本周减量，取消高强度段"
         if (rehab && (hard || hasImpact || strength)) reasons += "康复期先确认无痛与次日反应，暂缓高强度、跑跳或重力量"
         val done = state.optJSONObject("done")?.optBoolean(iso, false) == true
-        if (iso == today && active && !done && (hard || hasImpact) && (ev == null || !hasPrimaryMetrics(rec) || pain == null))
-            reasons += "请先记录今天的 HRV 或静息心率，并填写疼痛程度"
+        if (iso == today && active && !done && (hard || hasImpact)) {
+            // 今日自动预填：Garmin 已同步 HRV/静息心率时只差疼痛这一项，提示也分开说。
+            when {
+                ev == null || !hasPrimaryMetrics(rec) -> reasons += "请先记录今天的 HRV 或静息心率，并填写疼痛程度"
+                pain == null -> reasons += "Garmin 已同步 HRV/静息心率，请补填今日疼痛程度（0–10）"
+            }
+        }
         if (gate.reason.isNotBlank()) reasons += gate.reason
         if (ev != null && ev.status != "green") reasons.addAll(0, ev.reasons)
         val red = ev?.status == "red" || gate.status == "red"
@@ -521,8 +600,48 @@ object PlanEngine {
             dynScore = min(ev?.score ?: 100, if (red) 65 else 85), dynReasons = reasons, dynDetail = detail)
     }
 
-    fun generateWeeks(profile: Profile, template: TemplatePlan, state: JSONObject): List<PlanWeek> =
-        calendar(profile, template, state)
+    /** 历史快照：把某天最终的判定与执行内容冻结下来。 */
+    fun snapshotDay(day: PlanDay): JSONObject {
+        val o = CoachPlanCodec.encodeDay(day)
+        o.put("status", day.dynStatus ?: "")
+        o.put("score", day.dynScore)
+        o.put("detail", day.dynDetail)
+        return o
+    }
+
+    fun captureDaySnapshot(state: JSONObject, day: PlanDay) {
+        if (day.isNotice) return
+        val evals = state.optJSONObject("dayEval") ?: JSONObject().also { state.put("dayEval", it) }
+        evals.put(day.iso, snapshotDay(day))
+    }
+
+    private val calendarLock = Any()
+    private var calendarKey: String = ""
+    private var calendarValue: List<PlanWeek>? = null
+
+    /**
+     * 11：Compose 每帧可能多次调用；同一份状态（内容哈希相同）直接复用上一次的日历。
+     * 返回的是只读的 PlanWeeks（按需生成周），不能原地修改。
+     */
+    fun generateWeeks(profile: Profile, template: TemplatePlan, state: JSONObject): List<PlanWeek> {
+        val rev = state.optLong("_rev", Long.MIN_VALUE)
+        val key = if (rev != Long.MIN_VALUE) {
+            // PaceStore 维护的单调修订号：省掉每次整份状态的 toString 哈希（状态可能上百 KB）。
+            profile.hashCode().toString() + "|" + template.hashCode().toString() + "|r" + rev
+        } else {
+            val snapshot = state.toString()
+            profile.hashCode().toString() + "|" + template.hashCode().toString() + "|" + snapshot.length + "|" + snapshot.hashCode()
+        }
+        synchronized(calendarLock) {
+            calendarValue?.let { if (calendarKey == key) return it }
+        }
+        val built = calendar(profile, template, state)
+        synchronized(calendarLock) {
+            calendarKey = key
+            calendarValue = built
+        }
+        return built
+    }
 
     /** Evaluate every choice against the same history without saving or rebuilding 10 calendars. */
     internal fun overrideOptions(profile: Profile, template: TemplatePlan, state: JSONObject, iso: String): Map<String, PlanDay> {
@@ -533,17 +652,31 @@ object PlanEngine {
         return previews
     }
 
+    /** Generated baseline for one course type at one date — the starting point of the day editor presets. */
+    fun presetDay(profile: Profile, template: TemplatePlan, type: String, iso: String): PlanDay? {
+        if (type !in manualChoices) return null
+        val period = profile.planDates() ?: return null
+        val date = planDate(iso) ?: return null
+        if (date < period.start || date >= period.goal) return null
+        val rehab = TrainingSafety.inRehab(profile)
+        val sessionProfile = if (rehab) profile.copy(mode = "elliptical") else profile
+        val weeks = java.time.temporal.ChronoUnit.WEEKS.between(period.start, date).toInt().coerceAtLeast(0)
+        val (role, tone) = ROLE_TONE[type] ?: Pair("训练", "low")
+        val startMonday = period.start.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val totalWeeks = (java.time.temporal.ChronoUnit.WEEKS.between(startMonday, period.goal).toInt() + 1).coerceAtLeast(1)
+        val weeksFromStart = java.time.temporal.ChronoUnit.WEEKS.between(startMonday, date).toInt().coerceAtLeast(0)
+        val stage = PlanAdapt.stage(totalWeeks, (totalWeeks - 1 - weeksFromStart).coerceAtLeast(0), 0, 0, 1.0)
+        val items = itemsForType(template, sessionProfile, type, weeks % 12, 1.0, stage)
+        return PlanDay(iso, dowOf(iso), manualChoices[type] ?: role, tone, items, items, origin = "user")
+    }
+
     private fun calendar(profile: Profile, template: TemplatePlan, state: JSONObject,
                          previewDate: String? = null,
                          preview: ((String, PlanDay) -> Unit)? = null): List<PlanWeek> {
         val train = profile.trainDays.filter { it in 0..6 }.toSet()
         val choices = weekChoices(train, profile.longDay, profile.qualityDay)
-        val effLong = choices.long ?: -1
-        val effQuality = choices.quality ?: -1
-        val others = train.filter { it != effLong && it != effQuality }.sorted()
-        val sA = others.firstOrNull { (it + 1) % 7 != effQuality } ?: others.firstOrNull()
-        val sB = others.firstOrNull { sA != null && abs(it - sA) in 2..5 && (it + 1) % 7 != effQuality }
-        val qseq = listOf("threshold", "threshold", "pulses", "threshold", "threshold", "pulses", "threshold", "pulses", "threshold", "threshold", "pulses", "threshold")
+        val baseLong = choices.long ?: -1
+        val baseQuality = choices.quality ?: -1
         val period = profile.planDates() ?: return emptyList()
         val now = LocalDate.now()
         if (now > period.goal) return emptyList()
@@ -553,17 +686,51 @@ object PlanEngine {
         val firstWeek = (elapsed / 12 * 12 - 1).coerceAtLeast(0)
         val monday = first.plusWeeks(firstWeek)
         val count = java.time.temporal.ChronoUnit.WEEKS.between(monday, period.goal).toInt() + 1
-        val coach = state.optJSONObject("coach") ?: JSONObject()
         val model = CoachKnowledge.activeModel(profile, state)
         val rehab = TrainingSafety.inRehab(profile)
         val sessionProfile = if (rehab) profile.copy(mode = "elliptical") else profile
         val guide = TrainingPace.from(sessionProfile, state.optJSONObject("garmin"))
-        val dayPlans = coach.optJSONObject("dayPlans") ?: JSONObject()
+        // Unified overlay: user-edited days and applied AI days share one store; legacy coach.dayPlans is read as a fallback.
+        val dayPlans = state.optJSONObject("dayPlans") ?: state.optJSONObject("coach")?.optJSONObject("dayPlans") ?: JSONObject()
+        val weekEdits = state.optJSONObject("weekEdits") ?: JSONObject()
         val previousQuality = mutableListOf<String>()
+        // 1：周期化从比赛日倒排，不再用 w % 12 的模运算。
+        val totalWeeks = (java.time.temporal.ChronoUnit.WEEKS.between(first, period.goal).toInt() + 1).coerceAtLeast(1)
+        val qualityExpected = !rehab && train.size >= 2 && model != "rehab_return"
+        var growth = 0
+        var factor = 1.0
+        var lastNote = ""
+        var lapsed = 0      // 8：连续“整周没练”的周数
         return PlanWeeks(count) { index ->
             val ordinal = firstWeek + index
             val w = (ordinal % 12).toInt()
             val ws = monday.plusWeeks(index.toLong())
+            val weeksOut = (count - 1 - index).coerceAtLeast(0)
+            // 2/3：用上一周的真实完成度、红灯、AI 评判与缺课情况，逐周递推 growth / factor。
+            val sig = PlanAdapt.signal(state, profile, ws.minusWeeks(1), train, baseQuality, now, qualityExpected, first)
+            if (sig != null) {
+                val zero = sig.adherence != null && sig.adherence <= 0.0
+                lapsed = if (zero) lapsed + 1 else 0
+                growth = PlanAdapt.nextGrowth(growth, sig)
+                factor = PlanAdapt.nextFactor(sig)
+                lastNote = PlanAdapt.noteFor(sig)
+                // 8：连续 2 周以上整周缺练 → 降阶重建（growth 归零，量先压 20–30%）。
+                if (lapsed >= 2) {
+                    growth = 0
+                    factor = minOf(factor, if (lapsed == 2) 0.8 else 0.7)
+                    lastNote = "连续缺练 $lapsed 周→降阶重建"
+                }
+            }
+            val qGrowth = if (sig != null && (sig.missedQuality || sig.missed > 0)) max(growth - 1, 0) else growth
+            val stage = PlanAdapt.stage(totalWeeks, weeksOut, growth, qGrowth, factor, lastNote)
+            val edit = weekEdits.optJSONObject(ws.toString())
+            val effLong = edit?.optInt("longDay", baseLong)?.takeIf { it in train } ?: baseLong
+            val effQuality = edit?.optInt("qualityDay", baseQuality)?.takeIf { it in train && it != effLong } ?: baseQuality
+            val others = train.filter { it != effLong && it != effQuality }.sorted()
+            val sA = others.firstOrNull { (it + 1) % 7 != effQuality } ?: others.firstOrNull()
+            val sB = others.firstOrNull { sA != null && abs(it - sA) in 2..5 && (it + 1) % 7 != effQuality }
+            val wScale = (edit?.optDouble("scale", 1.0)?.takeIf { it.isFinite() && it in 0.3..1.3 } ?: 1.0) *
+                stage.factor * (if (stage.taper) 0.75 else 1.0)
             val days = mutableListOf<PlanDay>()
             previousQuality.removeAll { it < ws.minusDays(6).toString() }
             for (i in 0 until 7) {
@@ -580,23 +747,10 @@ object PlanEngine {
                     profile.mode == "runwalk" && model != "rehab_return" -> if (i == effQuality) "test" else "e1"
                     i == effLong -> when {
                         model == "rehab_return" -> "e1"
-                        model == "block_periodization" && w in 4..9 && w % 4 != 3 -> "long"
-                        else -> "easyLong"
+                        stage.phase == "基础期" || stage.deload -> "easyLong"
+                        else -> "long"
                     }
-                    i == effQuality && w % 4 == 3 -> "e1"
-                    i == effQuality -> when (model) {
-                        "rehab_return" -> "e1"
-                        "norway_double" -> "subThreshold"
-                        "block_periodization" -> when (w) {
-                            in 0..3 -> "e2"
-                            in 4..7 -> "threshold"
-                            in 8..9 -> "pulses"
-                            else -> "e1"
-                        }
-                        "daniels" -> qseq[w % 12]
-                        "polarized" -> "pulses"
-                        else -> qseq[w % 12]
-                    }
+                    i == effQuality -> PlanAdapt.qualityType(stage.phase, RaceDistance.forGoal(profile.goal), ordinal.toInt(), model)
                     model == "rehab_return" && (i == sA || i == sB) -> "rehab"
                     i == sA -> "strengthA"
                     i == sB -> "strengthB"
@@ -604,20 +758,23 @@ object PlanEngine {
                     i % 2 == 0 -> "e1"
                     else -> "e2"
                 }
+                val rec = state.optJSONObject("daily")?.optJSONObject(iso)
+                val planned = dayPlans.optJSONObject(iso)
+                    ?.let { parseDayPlanStored(iso, it) }
+                    // A hand-edited day may add a session on a rest weekday; an AI/manual-preset day follows the training days.
+                    ?.takeIf { i in train || it.origin == "user" }
+                    ?.let { stripUnselectedSleepText(it, rec?.optString("sleepQuality") == "low") }
+                    ?.let { stored ->
+                        val discomfort = (TrainingSafety.metric(rec, "pain") ?: 0.0) >= 2 ||
+                            (TrainingSafety.metric(rec, "fatigue") ?: 0.0) >= 4
+                        if (!rehab && !discomfort && profile.mode in setOf("running", "runwalk"))
+                            stored.asRecoveryRunIfEasy()
+                        else stored
+                    }
                 fun resolve(choice: String): PlanDay {
-                    val manual = choice.isNotEmpty()
-                    val type = if (manual) choice else defaultType
-                    val custom = if (!manual && i in train)
-                        dayPlans.optJSONObject(iso)?.let { CoachKnowledge.parsePlanDay(iso, it) }
-                            ?.let { stripUnselectedSleepText(it, state.optJSONObject("daily")?.optJSONObject(iso)?.optString("sleepQuality") == "low") }
-                            ?.let { planned ->
-                                val discomfort = (TrainingSafety.metric(state.optJSONObject("daily")?.optJSONObject(iso), "pain") ?: 0.0) >= 2 ||
-                                    (TrainingSafety.metric(state.optJSONObject("daily")?.optJSONObject(iso), "fatigue") ?: 0.0) >= 4
-                                if (!rehab && !discomfort && profile.mode in setOf("running", "runwalk"))
-                                    planned.asRecoveryRunIfEasy()
-                                else planned
-                            } else null
-                    val base = custom ?: run {
+                    val manual = choice.isNotEmpty() || planned != null
+                    val type = if (choice.isNotEmpty()) choice else defaultType
+                    val base = planned ?: run {
                         val (role, tone) = ROLE_TONE[type] ?: Pair("训练", "low")
                         val runRole = if (!rehab && profile.mode in setOf("running", "runwalk")) when (type) {
                             "e1" -> if (profile.mode == "runwalk") "恢复走跑" else "恢复跑"
@@ -625,7 +782,7 @@ object PlanEngine {
                             "easyLong" -> if (profile.mode == "runwalk") "轻松长课" else "轻松长跑"
                             else -> role
                         } else role
-                        val items = itemsForType(template, sessionProfile, type, w)
+                        val items = itemsForType(template, sessionProfile, type, w, wScale, stage)
                         val prepared = if (rehab) items.map { item ->
                             if (item.type == "elliptical" && item.segs.any { it.zone == "e1" }) item.copy(
                                 title = if (item.title.startsWith("椭圆机（单车）")) item.title else "椭圆机（单车） ${item.title}",
@@ -633,10 +790,10 @@ object PlanEngine {
                                 note = "伤病康复期低强度有氧，按 E1 心率控制；疼痛加重立即停止。"
                             ) else item
                         } else items
-                        val title = if (manual) manualChoices[type] else null
+                        val title = if (choice.isNotEmpty()) manualChoices[type] else null
                         PlanDay(iso, DOWS[i], title ?: runRole, tone, prepared, prepared, manualTitle = title)
                     }
-                    val actual = effective(profile, base, state, previousQuality, model, manual, w % 4 == 3)
+                    val actual = effective(profile, base, state, previousQuality, model, manual, stage.deload || stage.taper)
                     return guide?.apply(actual) ?: actual
                 }
                 if (preview != null && iso == previewDate) {
@@ -647,19 +804,78 @@ object PlanEngine {
                 if (TrainingSafety.isQuality(safe)) previousQuality += iso
                 days += safe
             }
-            val stage = if (index == count - 1) {
+            val weekLabel = if (index == count - 1) {
                 if (profile.goalDayTitle == "比赛日") "比赛周" else "目标周"
-            } else phase(w)
-            PlanWeek(index, "第 ${ordinal + 1} 周 · $stage", ws.toString(), days)
+            } else stage.label
+            PlanWeek(index, "第 ${ordinal + 1} 周 · $weekLabel", ws.toString(), days, note = if (sig != null) lastNote else "")
         }
     }
+}
+
+/** Lenient parser for stored day overlays (hand edits and applied AI days): any dose the user chose is kept. */
+internal fun parseDayPlanStored(iso: String, o: JSONObject): PlanDay? {
+    val arr = o.optJSONArray("items") ?: return null
+    val items = ArrayList<PlanItem>()
+    for (i in 0 until arr.length()) {
+        val it = arr.optJSONObject(i) ?: continue
+        val type = it.optString("type", "").trim().ifBlank { return null }
+        val segs = ArrayList<Seg>()
+        it.optJSONArray("segs")?.let { sa ->
+            for (k in 0 until sa.length()) {
+                val sg = sa.optJSONObject(k) ?: continue
+                val min = sg.optInt("min", -1)
+                if (min <= 0) continue
+                segs += Seg(
+                    label = sg.optString("label", "").trim().ifBlank { "分段 ${k + 1}" },
+                    min = min,
+                    res = sg.optString("res", "–"), inc = sg.optString("inc", "–"), rpm = sg.optString("rpm", "–"),
+                    zone = sg.optString("zone", "e1").trim().ifBlank { "e1" }
+                )
+            }
+        }
+        val list = ArrayList<StrengthItem>()
+        it.optJSONArray("list")?.let { la ->
+            for (k in 0 until la.length()) {
+                val ex = la.optJSONObject(k) ?: continue
+                val name = ex.optString("name", "").trim()
+                if (name.isEmpty()) continue
+                list += StrengthItem(name, ex.optString("detail", "").trim())
+            }
+        }
+        val title = it.optString("title", "").trim().ifBlank { it.optString("short", "").trim().ifBlank { type } }
+        items += PlanItem(type, it.optString("short", "").trim().ifBlank { title.take(16) }, title, segs, list, it.optString("note", ""))
+    }
+    if (items.isEmpty()) return null
+    val tone = o.optString("tone", "").takeIf { it in setOf("low", "hard", "rest", "test") }
+        ?: when {
+            items.all { it.type == "rest" } -> "rest"
+            items.any { it.type == "test" } -> "test"
+            items.any { item -> item.segs.any { it.zone in setOf("z3", "z4", "z5") } } -> "hard"
+            else -> "low"
+        }
+    val role = o.optString("role", "").trim().ifBlank { "训练" }.take(32)
+    return PlanDay(iso, dowOf(iso), role, tone, items, items, dynDetail = o.optString("reason", ""),
+        origin = o.optString("origin", "").trim().takeIf { it.isNotEmpty() })
 }
 
 class PaceStore(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("pace_elite_state", Context.MODE_PRIVATE)
     private val detailPrefs: SharedPreferences = context.getSharedPreferences("pace_elite_activity_details", Context.MODE_PRIVATE)
+    private val webCachePrefs: SharedPreferences = context.getSharedPreferences("pace_elite_web_cache", Context.MODE_PRIVATE)
     var data: JSONObject by mutableStateOf(defaultState())
         private set
+
+    // 写盘：序列化与 SharedPreferences 写入都放到单线程后台执行，并合并过期快照（只写最新一份）。
+    // 这些属性必须在 init { load() } 之前初始化（load 里可能触发 save）。
+    private val saveExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "pace-state-writer").apply { isDaemon = true }
+    }
+    private val saveSeq = java.util.concurrent.atomic.AtomicLong(0)
+    private val saveLatest = java.util.concurrent.atomic.AtomicLong(0)
+    private var keyBlobCache: String? = null
+    private var keyPlainCache: String = ""
+    // 修订号的起点按实例随机化（进程内单调递增），避免不同实例/不同次启动撞到同一缓存键。
+    private var revCounter: Long = (System.nanoTime() and 0xFFFFFFFFL) shl 20
 
     init {
         load()
@@ -680,8 +896,10 @@ class PaceStore(context: Context) {
         put("theme", "system")
         put("ai", JSONObject().apply {
             put("baseUrl", "https://api.deepseek.com/v1"); put("model", "deepseek-chat"); put("apiKey", ""); put("autoAdjust", false)
+            put("webSearch", true); put("thinkLevel", "mid")
         })
         put("aiLog", JSONArray()); put("aiSummary", "")
+        put("beliefs", JSONArray())            // 教练信念账本：{id, claim, basis, confidence, hits, misses, createdAt, lastChecked, status}
         put("coach", JSONObject().apply {
             put("model", ""); put("modelName", ""); put("modelReason", "")
             put("dayPlans", JSONObject()); put("lastAdjustAt", ""); put("lastSummary", "")
@@ -691,6 +909,11 @@ class PaceStore(context: Context) {
             put("lastSync", ""); put("error", ""); put("days", 60)
         })
         put("update", JSONObject().apply { put("url", "") })
+        put("dayPlans", JSONObject())          // iso -> stored day overlay {origin, role, tone, items…}
+        put("dayPlanSuggestions", JSONObject()) // pending AI suggestion that only applies on confirmation
+        put("activityLinks", JSONObject())      // iso -> linked activity id
+        put("dayReviews", JSONObject())         // iso -> AI completion verdict for the linked activity
+        put("weekEdits", JSONObject())          // week monday iso -> { longDay, qualityDay, scale }
     }
 
     private fun deepMerge(target: JSONObject, source: JSONObject) {
@@ -715,23 +938,113 @@ class PaceStore(context: Context) {
         if (saved == null || !saved.optBoolean("onboarded", false)) {
             fresh.put("profile", defaultState().optJSONObject("profile"))
         }
+        // 3.x / 4.0：AI 的日课表存在 coach.dayPlans，迁移到统一的 dayPlans（origin=ai）。
+        val legacy = fresh.optJSONObject("coach")?.optJSONObject("dayPlans")
+        if (legacy != null && legacy.length() > 0) {
+            val merged = fresh.optJSONObject("dayPlans") ?: JSONObject().also { fresh.put("dayPlans", it) }
+            for (k in legacy.keys()) {
+                if (merged.has(k)) continue
+                val row = legacy.optJSONObject(k) ?: continue
+                merged.put(k, JSONObject(row.toString()).put("origin", row.optString("origin", "").ifBlank { "ai" }))
+            }
+            fresh.optJSONObject("coach")?.remove("dayPlans")
+        }
+        // API Key 加密迁移：旧版明文 → Keystore AES-GCM 密文；state 里只保留密文。
+        var migratedKey = false
+        try {
+            val ai = fresh.optJSONObject("ai")
+            val stored = ai?.optString("apiKey", "").orEmpty()
+            if (stored.isNotEmpty() && !stored.startsWith(SecretStore.PREFIX)) {
+                ai?.put("apiKey", SecretStore.encrypt(stored))
+                migratedKey = true
+            }
+        } catch (_: Exception) {}
         data = fresh
+        if (migratedKey) save()
+    }
+
+    /** 当前有效的 API Key 明文（仅在内存里用于请求，不落盘）。 */
+    fun aiKey(): String {
+        val blob = data.optJSONObject("ai")?.optString("apiKey", "").orEmpty()
+        if (blob == keyBlobCache) return keyPlainCache
+        val plain = if (blob.isEmpty()) "" else SecretStore.decrypt(blob)
+        keyBlobCache = blob
+        keyPlainCache = plain
+        return plain
+    }
+
+    /** 保存 API Key：加密后写入 state.ai.apiKey（空串表示清除）。 */
+    fun setAiKey(plain: String) {
+        val blob = SecretStore.encrypt(plain)
+        keyBlobCache = blob
+        keyPlainCache = plain.trim()
+        mutate { st ->
+            val cfg = st.optJSONObject("ai") ?: JSONObject().also { st.put("ai", it) }
+            cfg.put("apiKey", blob)
+        }
     }
 
     fun save() {
         try { data.put("_savedAt", System.currentTimeMillis()) } catch (_: Exception) {}
-        prefs.edit().putString("state", data.toString()).apply()
+        val snapshot = data
+        val seq = saveSeq.incrementAndGet()
+        saveLatest.set(seq)
+        try {
+            saveExecutor.execute {
+                if (seq < saveLatest.get()) return@execute   // 已有更新的快照排队，跳过这次
+                try {
+                    prefs.edit().putString("state", snapshot.toString()).apply()
+                } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {
+        }
     }
 
     @Synchronized
     fun mutate(block: (JSONObject) -> Unit) {
         val next = JSONObject(data.toString())
         block(next)
+        // 单调修订号：让 PlanEngine.generateWeeks 的缓存键不再需要每次把整个状态序列化一遍。
+        next.put("_rev", ++revCounter)
         data = next
+        captureTodaySnapshot()
         save()
     }
 
+    /** 每天最后一次 mutate 之后的判定冻结成历史快照（见 PlanEngine.effective 的 dayEval 读取）。 */
+    private fun captureTodaySnapshot() {
+        try {
+            val p = profile()
+            if (!p.onboarded) return
+            val today = LocalDate.now().toString()
+            val day = PlanEngine.generateWeeks(p, template(), data).dayForDate(today) ?: return
+            PlanEngine.captureDaySnapshot(data, day)
+        } catch (_: Exception) {
+        }
+    }
+
     fun reload() = load()
+
+    /** 文献检索缓存（7 天 TTL 由 CoachResearch 控制；这里只负责存取与上限 200 条）。 */
+    fun webCacheGet(key: String): String? = try {
+        webCachePrefs.getString("c_" + key.hashCode().toUInt().toString(16), null)
+    } catch (_: Exception) {
+        null
+    }
+
+    @Synchronized
+    fun webCachePut(key: String, value: String) {
+        try {
+            val k = "c_" + key.hashCode().toUInt().toString(16)
+            val ids = webCachePrefs.getString("ids", "").orEmpty().split("|").filter { it.isNotBlank() }.toMutableList()
+            ids.remove(k)
+            ids.add(0, k)
+            val ed = webCachePrefs.edit().putString(k, value)
+            while (ids.size > 200) ed.remove(ids.removeAt(ids.lastIndex))
+            ed.putString("ids", ids.joinToString("|")).apply()
+        } catch (_: Exception) {
+        }
+    }
 
     fun cachedActivityDetail(id: String): JSONObject? {
         return try {
@@ -754,6 +1067,22 @@ class PaceStore(context: Context) {
             }
             editor.putString("ids", ids.joinToString("|")).apply()
         } catch (_: Exception) {}
+    }
+
+    /** Merge imported FIT / TCX / GPX activities into the local activity list and cache their detail. */
+    @Synchronized
+    internal fun addImportedActivities(items: List<ImportedActivity>): Int {
+        if (items.isEmpty()) return 0
+        mutate { st ->
+            val garmin = st.optJSONObject("garmin") ?: JSONObject().also { st.put("garmin", it) }
+            val old = garmin.optJSONArray("activities") ?: JSONArray()
+            garmin.put("activities", mergeImportedActivities(old, items))
+        }
+        items.forEach { item ->
+            val id = item.summary.optString("id", "")
+            if (id.isNotEmpty()) saveActivityDetail(id, item.detail)
+        }
+        return items.size
     }
 
     fun exportState(): String = JSONObject(data.toString()).apply { optJSONObject("ai")?.remove("apiKey") }.toString()
@@ -822,9 +1151,83 @@ class PaceStore(context: Context) {
         val t = data.optJSONObject("template") ?: JSONObject()
         return TemplatePlan(
             e1Min = t.optInt("e1Min", 35), e2Min = t.optInt("e2Min", 40), longMin = t.optInt("longMin", 90),
-            z3Min = t.optInt("z3Min", 20), reps = t.optInt("reps", 5), workMin = t.optInt("workMin", 5), restMin = t.optInt("restMin", 2)
+            z3Min = t.optInt("z3Min", 20), reps = t.optInt("reps", 5), workMin = t.optInt("workMin", 5), restMin = t.optInt("restMin", 2),
+            pulsesReps = t.optInt("pulsesReps", 15).coerceIn(3, 30),
+            pulsesWorkMin = t.optInt("pulsesWorkMin", 1).coerceIn(1, 5),
+            pulsesRestMin = t.optInt("pulsesRestMin", 1).coerceIn(1, 5)
         )
     }
+
+    fun saveTemplate(t: TemplatePlan) {
+        mutate { st ->
+            st.put("template", JSONObject().apply {
+                put("e1Min", t.e1Min); put("e2Min", t.e2Min); put("longMin", t.longMin); put("z3Min", t.z3Min)
+                put("reps", t.reps); put("workMin", t.workMin); put("restMin", t.restMin)
+                put("pulsesReps", t.pulsesReps); put("pulsesWorkMin", t.pulsesWorkMin); put("pulsesRestMin", t.pulsesRestMin)
+            })
+        }
+    }
+
+    /* ---------------- unified day overlays, week edits, activity links, AI reviews ---------------- */
+
+    fun dayPlan(iso: String): JSONObject? = data.optJSONObject("dayPlans")?.optJSONObject(iso)
+
+    fun putDayPlan(iso: String, plan: JSONObject) {
+        mutate { st ->
+            val plans = st.optJSONObject("dayPlans") ?: JSONObject().also { st.put("dayPlans", it) }
+            plans.put(iso, plan)
+            st.optJSONObject("overrides")?.remove(iso)
+        }
+    }
+
+    fun clearDayPlan(iso: String) {
+        mutate { st ->
+            st.optJSONObject("dayPlans")?.remove(iso)
+            st.optJSONObject("overrides")?.remove(iso)
+        }
+    }
+
+    fun weekEdit(mondayIso: String): JSONObject? = data.optJSONObject("weekEdits")?.optJSONObject(mondayIso)
+
+    fun setWeekEdit(mondayIso: String, longDay: Int?, qualityDay: Int?, scale: Double) {
+        mutate { st ->
+            val edits = st.optJSONObject("weekEdits") ?: JSONObject().also { st.put("weekEdits", it) }
+            val row = JSONObject()
+            if (longDay != null && longDay in 0..6) row.put("longDay", longDay)
+            if (qualityDay != null && qualityDay in 0..6) row.put("qualityDay", qualityDay)
+            row.put("scale", scale.coerceIn(0.3, 1.3))
+            edits.put(mondayIso, row)
+        }
+    }
+
+    fun clearWeekEdit(mondayIso: String) {
+        mutate { it.optJSONObject("weekEdits")?.remove(mondayIso) }
+    }
+
+    fun activityLink(iso: String): String = data.optJSONObject("activityLinks")?.optString(iso, "").orEmpty()
+
+    fun setActivityLink(iso: String, activityId: String?) {
+        mutate { st ->
+            val links = st.optJSONObject("activityLinks") ?: JSONObject().also { st.put("activityLinks", it) }
+            if (activityId.isNullOrBlank()) {
+                links.remove(iso)
+                st.optJSONObject("dayReviews")?.remove(iso)
+            } else links.put(iso, activityId)
+        }
+    }
+
+    fun dayReview(iso: String): JSONObject? = data.optJSONObject("dayReviews")?.optJSONObject(iso)
+
+    fun putDayReview(iso: String, review: JSONObject) {
+        mutate { st ->
+            val reviews = st.optJSONObject("dayReviews") ?: JSONObject().also { st.put("dayReviews", it) }
+            reviews.put(iso, review)
+        }
+    }
+
+    fun planSuggestion(): JSONObject? = data.optJSONObject("dayPlanSuggestions")?.takeIf { it.length() > 0 }
+
+    fun clearPlanSuggestion() { mutate { it.remove("dayPlanSuggestions") } }
 
     fun theme(): String = data.optString("theme", "system")
 
@@ -968,3 +1371,26 @@ class PaceStore(context: Context) {
 }
 
 fun JSONObject.arrayOf(key: String): JSONArray = optJSONArray(key) ?: JSONArray()
+
+/** Merge imported activities into the stored list: same id is replaced, never duplicated; newest first. */
+internal fun mergeImportedActivities(existing: JSONArray, items: List<ImportedActivity>): JSONArray {
+    val incoming = LinkedHashMap<String, JSONObject>()
+    for (item in items) {
+        val id = item.summary.optString("id", "")
+        if (id.isNotEmpty()) incoming[id] = item.summary
+    }
+    val merged = ArrayList<JSONObject>()
+    val replaced = HashSet<String>()
+    for (i in 0 until existing.length()) {
+        val a = existing.optJSONObject(i) ?: continue
+        val id = a.optString("id", "")
+        val replacement = if (id.isNotEmpty()) incoming[id] else null
+        if (replacement != null) {
+            if (replaced.add(id)) merged += replacement
+        } else merged += a
+    }
+    for ((id, act) in incoming) if (id !in replaced) merged += act
+    val out = JSONArray()
+    merged.sortedByDescending { it.optString("start", "") }.forEach { out.put(it) }
+    return out
+}

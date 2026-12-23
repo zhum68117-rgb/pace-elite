@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -76,7 +77,7 @@ internal fun PaceTabBar(
                     if (selected) PaceN.display(dark) else PaceN.secondary(dark), tween(180), label = "Tab ink")
                 val interaction = remember { MutableInteractionSource() }
                 Column(
-                    Modifier.weight(1f).semantics {
+                    Modifier.weight(1f).testTag("tab_$i").semantics {
                         contentDescription = item.description
                         this.selected = selected
                     }.clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onSelect(i) }

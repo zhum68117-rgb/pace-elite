@@ -139,7 +139,7 @@ internal fun MeDataSection(
             }
             Spacer(Modifier.width(10.dp))
             V4Button(
-                if (syncing) "同步中…" else if (connected) "同步" else "连接",
+                if (syncing) "同步中…" else if (connected) "全部同步" else "连接",
                 compact = true, enabled = !syncing, dark = dark
             ) { if (connected) onSync() else onConnect() }
         }

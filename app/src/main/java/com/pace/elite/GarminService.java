@@ -402,6 +402,9 @@ public class GarminService {
         double cad = Double.NaN;
         double speed = Double.NaN;
         double dist = Double.NaN;
+        double lat = Double.NaN;
+        double lon = Double.NaN;
+        double alt = Double.NaN;
     }
 
     private static class FitLap {
@@ -417,6 +420,9 @@ public class GarminService {
         ArrayList<FitRecord> records = new ArrayList<FitRecord>();
         ArrayList<FitLap> laps = new ArrayList<FitLap>();
         double sessionAvgCad = Double.NaN;
+        int sport = -1;
+        int subSport = -1;
+        double totalCalories = Double.NaN;
     }
 
     private static boolean isFitBytes(byte[] b) {
@@ -525,8 +531,11 @@ public class GarminService {
             long ts = computedTs;
             long startTs = -1;
             double hr = Double.NaN, cad = Double.NaN, speed = Double.NaN, dist = Double.NaN;
+            double lat = Double.NaN, lon = Double.NaN, alt = Double.NaN;
             double timerSec = Double.NaN, lapAvgHr = Double.NaN, lapAvgCad = Double.NaN;
             double sessionAvgCad = Double.NaN;
+            int sport = -1, subSport = -1;
+            double totalCalories = Double.NaN;
             int cur = pos;
             for (FitField f : def.fields) {
                 int foff = cur;
@@ -554,6 +563,15 @@ public class GarminService {
                     } else if (f.num == 73) {
                         long v = fitValue(data, foff, f.size, def.big);
                         if (v >= 0) speed = v / 1000.0;
+                    } else if (f.num == 0) {
+                        long v = fitValue(data, foff, f.size, def.big);
+                        if (v >= 0 && v != 0x7FFFFFFFL) lat = ((int) v) * (180.0 / 2147483648.0);
+                    } else if (f.num == 1) {
+                        long v = fitValue(data, foff, f.size, def.big);
+                        if (v >= 0 && v != 0x7FFFFFFFL) lon = ((int) v) * (180.0 / 2147483648.0);
+                    } else if (f.num == 2) {
+                        long v = fitValue(data, foff, f.size, def.big);
+                        if (v >= 0) alt = v / 5.0 - 500.0;
                     }
                 } else if (def.global == 19) {
                     if (f.num == 2) {
@@ -573,7 +591,16 @@ public class GarminService {
                         if (v > 0) lapAvgCad = v;
                     }
                 } else if (def.global == 18) {
-                    if (f.num == 18) {
+                    if (f.num == 5) {
+                        long v = fitValue(data, foff, f.size, def.big);
+                        if (v >= 0) sport = (int) v;
+                    } else if (f.num == 6) {
+                        long v = fitValue(data, foff, f.size, def.big);
+                        if (v >= 0) subSport = (int) v;
+                    } else if (f.num == 11) {
+                        long v = fitValue(data, foff, f.size, def.big);
+                        if (v >= 0) totalCalories = v;
+                    } else if (f.num == 18) {
                         long v = fitValue(data, foff, f.size, def.big);
                         if (v > 0) sessionAvgCad = v;
                     }
@@ -589,6 +616,9 @@ public class GarminService {
                     r.cad = cad;
                     r.speed = speed;
                     r.dist = dist;
+                    r.lat = lat;
+                    r.lon = lon;
+                    r.alt = alt;
                     out.records.add(r);
                 }
             } else if (def.global == 19) {
@@ -601,10 +631,54 @@ public class GarminService {
                 l.avgCad = lapAvgCad;
                 if (l.startTs >= 0 || l.endTs >= 0 || l.timerSec > 0) out.laps.add(l);
             }
-            if (def.global == 18 && !Double.isNaN(sessionAvgCad)) {
-                out.sessionAvgCad = sessionAvgCad;
+            if (def.global == 18) {
+                if (!Double.isNaN(sessionAvgCad)) out.sessionAvgCad = sessionAvgCad;
+                if (sport >= 0) out.sport = sport;
+                if (subSport >= 0) out.subSport = subSport;
+                if (!Double.isNaN(totalCalories)) out.totalCalories = totalCalories;
             }
         }
+        return out;
+    }
+
+    /**
+     * Decode a local FIT file into plain records for the in-app importer (FIT / TCX / GPX import).
+     * Units stay SI: speed m/s, distance m, altitude m; timestamps are FIT epoch seconds.
+     */
+    public static JSONObject readFitRaw(byte[] fitBytes) throws Exception {
+        FitData fit = parseFit(fitBytes);
+        JSONObject out = new JSONObject();
+        JSONArray records = new JSONArray();
+        for (FitRecord r : fit.records) {
+            JSONObject o = new JSONObject();
+            o.put("ts", r.ts);
+            if (!Double.isNaN(r.hr)) o.put("hr", r.hr);
+            if (!Double.isNaN(r.cad)) o.put("cad", r.cad);
+            if (!Double.isNaN(r.speed)) o.put("speed", r.speed);
+            if (!Double.isNaN(r.dist)) o.put("dist", r.dist);
+            if (!Double.isNaN(r.lat) && !Double.isNaN(r.lon)) {
+                o.put("lat", r.lat);
+                o.put("lon", r.lon);
+            }
+            if (!Double.isNaN(r.alt)) o.put("alt", r.alt);
+            records.put(o);
+        }
+        out.put("records", records);
+        JSONArray laps = new JSONArray();
+        for (FitLap l : fit.laps) {
+            JSONObject o = new JSONObject();
+            if (l.startTs >= 0) o.put("startTs", l.startTs);
+            if (l.endTs >= 0) o.put("endTs", l.endTs);
+            if (!Double.isNaN(l.timerSec)) o.put("timerSec", l.timerSec);
+            if (!Double.isNaN(l.dist)) o.put("dist", l.dist);
+            if (!Double.isNaN(l.avgHr)) o.put("avgHr", l.avgHr);
+            if (!Double.isNaN(l.avgCad)) o.put("avgCad", l.avgCad);
+            laps.put(o);
+        }
+        out.put("laps", laps);
+        if (fit.sport >= 0) out.put("sport", fit.sport);
+        if (fit.subSport >= 0) out.put("subSport", fit.subSport);
+        if (!Double.isNaN(fit.totalCalories)) out.put("calories", fit.totalCalories);
         return out;
     }
 
@@ -2280,16 +2354,34 @@ public class GarminService {
 
     public static String postChatPublic(String urlStr, String apiKey, String model,
                                    String systemPrompt, String userPrompt) throws Exception {
-        return postChat(urlStr, apiKey, model, systemPrompt, userPrompt);
+        return postChat(urlStr, apiKey, model, systemPrompt, new JSONArray(), userPrompt);
+    }
+
+    /** Multi-turn variant: history is a JSONArray of {role, content} turns placed between system and user. */
+    public static String postChatWithHistory(String urlStr, String apiKey, String model,
+                                   String systemPrompt, JSONArray history, String userPrompt) throws Exception {
+        return postChat(urlStr, apiKey, model, systemPrompt, history, userPrompt);
+    }
+
+    private static volatile HttpURLConnection activeChat;
+
+    /** 停止正在进行的对话请求：断开连接，让阻塞中的读取立刻返回。 */
+    public static void cancelActiveChat() {
+        HttpURLConnection c = activeChat;
+        activeChat = null;
+        if (c != null) {
+            try { c.disconnect(); } catch (Exception ignored) { }
+        }
     }
 
     private static String postChat(String urlStr, String apiKey, String model,
-                                   String systemPrompt, String userPrompt) throws Exception {
+                                   String systemPrompt, JSONArray history, String userPrompt) throws Exception {
         URL url = new URL(urlStr);
         if (!"https".equalsIgnoreCase(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null) {
             throw new IllegalArgumentException("HTTPS required");
         }
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        activeChat = conn;
         try {
             conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("POST");
@@ -2299,9 +2391,20 @@ public class GarminService {
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setRequestProperty("Authorization", "Bearer " + apiKey);
             JSONArray messages = new JSONArray()
-                    .put(new JSONObject().put("role", "system").put("content", systemPrompt))
-                    .put(new JSONObject().put("role", "user").put("content", userPrompt));
-            JSONObject body = new JSONObject().put("model", model).put("temperature", 0.2).put("messages", messages);
+                    .put(new JSONObject().put("role", "system").put("content", systemPrompt));
+            if (history != null) {
+                for (int i = 0; i < history.length(); i++) {
+                    JSONObject turn = history.optJSONObject(i);
+                    if (turn == null) continue;
+                    String role = turn.optString("role", "");
+                    String content = turn.optString("content", "");
+                    if (!("user".equals(role) || "assistant".equals(role)) || content.trim().isEmpty()) continue;
+                    messages.put(new JSONObject().put("role", role).put("content", content));
+                }
+            }
+            messages.put(new JSONObject().put("role", "user").put("content", userPrompt));
+            JSONObject body = new JSONObject().put("model", model).put("temperature", 0.2)
+                    .put("max_tokens", 4096).put("messages", messages);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(body.toString().getBytes(StandardCharsets.UTF_8));
             }
@@ -2312,6 +2415,7 @@ public class GarminService {
                 return parseChatResponse(new String(readAllBytes(input, 1024 * 1024), StandardCharsets.UTF_8));
             }
         } finally {
+            if (activeChat == conn) activeChat = null;
             conn.disconnect();
         }
     }

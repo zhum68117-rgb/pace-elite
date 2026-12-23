@@ -12,8 +12,8 @@ android {
         applicationId = "com.pace.elite"
         minSdk = 33
         targetSdk = 36
-        versionCode = 60
-        versionName = "4.0.2"
+        versionCode = 61
+        versionName = "4.1.0"
         manifestPlaceholders["paceLabel"] = "Pace Elite"
     }
     buildTypes {
@@ -50,6 +50,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc01")
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc01")
     implementation("top.yukonga.miuix.kmp:miuix-material-android:0.9.5-rc01")

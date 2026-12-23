@@ -31,7 +31,7 @@ class CoachPlanTest {
         CoachPlanCodec.install(st, profile, template, requireNotNull(CoachPlanCodec.decode(json.toString(), iso, json.has("days"))))
     private fun today(st: JSONObject, profile: Profile = p) =
         PlanEngine.generateWeeks(profile, template, st).flatMap { it.days }.first { it.iso == iso }
-    private fun saved(st: JSONObject) = st.getJSONObject("coach").getJSONObject("dayPlans").getJSONObject(iso)
+    private fun saved(st: JSONObject) = st.getJSONObject("dayPlans").getJSONObject(iso)
 
     @Test fun unrelatedNumbersAndStringsNeverBecomeGarminMetrics() {
         val ts = JSONObject("""{"deviceId":98765,"notes":"OVERREACHING","nested":{"calendarDate":"2026-01-01","load":22}}""")
@@ -133,12 +133,12 @@ class CoachPlanTest {
     @Test fun nonTrainingAndCompletedDaysRemainProtected() {
         val st = state().put("done", JSONObject().put(iso, true))
         val prior = day(item = workout("e1"))
-        st.getJSONObject("coach").put("dayPlans", JSONObject().put(iso, prior))
+        st.put("dayPlans", JSONObject().put(iso, prior))
         install(st, week())
         assertSame(prior, saved(st))
         val manual = state().put("overrides", JSONObject().put(iso, "rest"))
         install(manual, week())
-        assertFalse(manual.getJSONObject("coach").getJSONObject("dayPlans").has(iso))
+        assertFalse(manual.optJSONObject("dayPlans")?.has(iso) == true)
         assertEquals("rest", today(manual).items.single().type)
         val off = state()
         install(off, response(), p.copy(trainDays = emptyList()))
@@ -250,7 +250,7 @@ class CoachPlanTest {
             assertEquals(if (left == 7) 1 else 2, calls)
             assertEquals(left, result.days.size)
             CoachPlanCodec.install(st,profile,template,result)
-            val written = st.getJSONObject("coach").getJSONObject("dayPlans")
+            val written = st.getJSONObject("dayPlans")
             assertEquals(left,written.length())
             assertFalse(written.has(profile.goalDate))
         }

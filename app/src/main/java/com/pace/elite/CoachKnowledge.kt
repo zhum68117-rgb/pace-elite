@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.max
 
 data class CoachModelPreset(
@@ -92,17 +94,41 @@ object CoachKnowledge {
         "Andreas Almgren 的公开访谈与训练理念（精英个案，不能直接照搬）",
         "Granero-Gallegos 等 2020 HRV-guided training 系统综述/荟萃分析",
         "Gabbett 2016 及后续关于 ACWR 的批评性证据",
-        "Impellizzeri 等，ACWR 的局限（PMID 32502973）；HRV 指导训练综述（PMID 34639599）"
+        "Impellizzeri 等，ACWR 的局限（PMID 32502973）；HRV 指导训练综述（PMID 34639599）",
+        "Oliveira 等 2024《Sports Medicine》训练强度分布元分析（17 项研究，n=437）",
+        "Casado, Foster, Bakken, Tjelta 2023《IJERPH》乳酸引导阈值间歇综述",
+        "Kelemen 等 2024《SJSP》挪威双阈值系统综述",
+        "Talsnes 等 2024《Frontiers in Physiology》单次长课与两次短课的急性生理比较",
+        "Jones 等 2025《Scand J Med Sci Sports》生理韧性（durability）综述",
+        "Qin 等 2025 ACWR 元分析；Mikkelsen 等 2019 热适应综述",
+        "Pfeiffer 等 2017 / Miall 等 2018 高碳水摄入与肠道训练；Jeukendrup 2014 碳水综述",
+        "Mujika & Padilla 2003 减量元分析；Proske & Morgan 2001 离心重复训练效应",
+        "反风车 李昊城《跑者日历》EP365 / EP367（教练访谈，C 级）",
+        "Laursen & Jenkins 2002 长距离跑周期化综述；Stöggl & Sperlich 2014 极化训练对照研究"
     )
 
     fun preset(code: String): CoachModelPreset = presets.firstOrNull { it.code == code } ?: presets.first()
 
     fun modelName(code: String): String = preset(code).name
 
-    fun systemPrompt(): String = KNOWLEDGE_CORE +
+    fun systemPrompt(): String = KNOWLEDGE_CORE + "\n" + CoachKnowledgeV2.rules +
         "\n比赛成绩预测只以应用内「佳明成绩预测」显示的 Garmin Connect 原始用时为准。不要自行预测成绩、从训练或配速反推完赛用时、补算缺失距离，或将训练配速说成比赛预测。缺项请提示同步佳明。" + "\n【参考来源】" + references.joinToString("；") + "。"
 
-    fun chatSystemPrompt(): String = systemPrompt() + "\n回答用简洁中文；如果建议会改变训练，请明确今天/本周怎么改、强度/时长、监测指标和何时停止。"
+    fun chatSystemPrompt(): String = systemPrompt() +
+        "\n回答用简洁中文；如果建议会改变训练，请明确今天/本周怎么改、强度/时长、监测指标和何时停止，并按 v2 规则附 [依据: 等级|来源]。" +
+        "\n" + CoachMemory.rules +
+        "\n" + CHAT_PLAN_RULES
+
+    /** 对话里可选输出的“今日课表建议”隐藏块说明（只有真要改今天的课表时才输出）。 */
+    private val CHAT_PLAN_RULES = """
+【可选的今日课表修改建议】如果回答要把今天的训练改成一套具体可执行的课表，请在回答末尾再追加一个隐藏块（程序解析，不显示给用户）：
+```plan
+{"summary":"一句话说明改动","day":{"date":"YYYY-MM-DD","tone":"low|hard|rest|test","role":"今日主题","reason":"依据","items":[{"type":"running|elliptical|strength|rehab|rest|test","short":"短名称","title":"完整标题","note":"执行要点","segs":[{"label":"热身","min":10,"zone":"warm"},{"label":"主段","min":20,"zone":"z4"},{"label":"冷身","min":5,"zone":"warm"}],"list":[]}]}}
+```
+- date 必须是今天；zone 只能是 warm/e1/e2/z3/z4/z5/rec/run/walk；分钟为正整数；有氧与力量/康复不能同一条 item 混用；rest 必须单独一条。
+- 每天至多 150 分钟、z3 以上合计 ≤ 40 分钟、z5 ≤ 10 分钟；疼痛 ≥4/10、康复期或恢复红灯时只输出 rest。
+- 不需要改课表（只是解释、鼓励或回答问题）就不要输出这个块。
+""".trimIndent()
 
     fun num(obj: JSONObject?, key: String): Double? {
         if (obj == null || !obj.has(key) || obj.isNull(key)) return null
@@ -216,7 +242,7 @@ object CoachKnowledge {
         return clean.toString()
     }
 
-    fun buildContext(state: JSONObject, profile: Profile, template: TemplatePlan, iso: String): String {
+    fun buildContext(state: JSONObject, profile: Profile, template: TemplatePlan, iso: String, question: String? = null): String {
         val sb = StringBuilder()
         sb.appendLine("【恢复判断】仅依据 HRV 与静息心率相对个人基准的变化和趋势。两者正常时默认绿灯。睡眠数据不参与；仅当今日记录明确为 sleepQuality=low 时提示用户，默认值是高。疼痛、主观疲劳与伤情可调整运动类型或安排休息。")
         sb.appendLine("【用户资料】目标=${profile.goal} ${profile.goalDate}；模式=${profile.mode}；伤情=${profile.injury}；LTHR=${profile.lthr}；基准静息心率=${profile.baseRhr}；基准HRV=${profile.baseHrv}；训练日（周一=0，周日=6）=${profile.trainDays}；长课日=${profile.longDay}；质量日=${profile.qualityDay}；模板=E1 ${template.e1Min}min/E2 ${template.e2Min}min/长课 ${template.longMin}min/Z3 ${template.z3Min}min/阈值 ${template.reps}×${template.workMin}min 休 ${template.restMin}min")
@@ -277,11 +303,64 @@ object CoachKnowledge {
             }
             sb.appendLine("$key=${data.toString().take(1600)}")
         }
+        // 用户手动改过的周（换长课日/质量日、整周 85%/70% 缩放）：AI 调整时必须保留，不能撤销。
+        val weekEdits = state.optJSONObject("weekEdits")
+        if (weekEdits != null && weekEdits.length() > 0) {
+            val rows = weekEdits.keys().asSequence().sorted().mapNotNull { k ->
+                weekEdits.optJSONObject(k)?.let { e ->
+                    val parts = ArrayList<String>()
+                    if (e.has("longDay")) parts += "长课日=${e.optInt("longDay")}"
+                    if (e.has("qualityDay")) parts += "质量日=${e.optInt("qualityDay")}"
+                    if (e.has("scale")) parts += "缩放=${e.optDouble("scale", 1.0)}"
+                    "$k(${parts.joinToString(",")})"
+                }
+            }.toList()
+            if (rows.isNotEmpty()) sb.appendLine("【用户手动改过的周 weekEdits（必须保留）】" + rows.joinToString("；").take(600))
+        }
+        // Plan vs actual: the last 14 days, with the manually linked activity, completion flag and AI verdict.
+        val actsAll = garmin?.optJSONArray("activities") ?: JSONArray()
+        val links = state.optJSONObject("activityLinks") ?: JSONObject()
+        val reviews = state.optJSONObject("dayReviews") ?: JSONObject()
+        sb.appendLine("【计划 vs 实际｜最近 14 天】计划=当日课表；实际=当天活动（[已关联]=用户手动关联到该天）")
+        for (k in 13 downTo 0) {
+            val d = addDays(iso, -k).toString()
+            val pd = weeks.dayForDate(d)
+            val planned = pd?.takeIf { !it.isNotice }?.let { day ->
+                day.calendarTitle + "｜" + day.items.joinToString(" + ") { it.title } + "（" +
+                    day.items.sumOf { item -> item.segs.sumOf { it.min } } + "分）"
+            } ?: "无课表"
+            val linkedId = links.optString(d, "")
+            val acts = ArrayList<JSONObject>()
+            for (a in 0 until actsAll.length()) {
+                val o = actsAll.optJSONObject(a) ?: continue
+                if (o.optString("date", o.optString("start", "").take(10)) == d) acts += o
+            }
+            val actual = if (acts.isEmpty()) "无活动" else acts.joinToString("；") { a ->
+                (if (a.optString("id", "") == linkedId && linkedId.isNotEmpty()) "[已关联] " else "") +
+                    a.optString("name", a.optString("typeKey", "活动")) + " " +
+                    "%.2fkm".format(Locale.ROOT, a.optDouble("distanceM", 0.0) / 1000.0) + " " +
+                    "${(a.optDouble("durationSec", 0.0) / 60.0).roundToInt()}分" +
+                    (if (a.optDouble("avgHR", 0.0) > 0) " 均心${a.optDouble("avgHR", 0.0).roundToInt()}" else "")
+            }
+            val done = if (state.optJSONObject("done")?.optBoolean(d, false) == true) "已完成" else "未完成"
+            val verdict = reviews.optJSONObject(d)?.optString("verdict", "").orEmpty()
+            if (pd != null && !pd.isNotice || acts.isNotEmpty()) {
+                sb.appendLine("$d｜计划=$planned｜实际=$actual｜$done" + if (verdict.isNotBlank()) "｜AI评判=$verdict" else "")
+            }
+        }
+        val locked = state.optJSONObject("dayPlans")?.keys()?.asSequence()?.filter { key ->
+            state.optJSONObject("dayPlans")?.optJSONObject(key)?.optString("origin", "user") == "user"
+        }?.toList().orEmpty()
+        if (locked.isNotEmpty()) sb.appendLine("【用户手动编辑的日期（不要修改这些天的课表）】" + locked.joinToString("、"))
+        sb.appendLine(CoachKnowledgeV2.contextBlock(state, profile, iso, template))
+        CoachMemory.block(state).takeIf { it.isNotBlank() }?.let { sb.appendLine(it) }
+        if (!question.isNullOrBlank()) CoachKnowledgeV2.questionBlock(question).takeIf { it.isNotBlank() }?.let { sb.appendLine(it) }
         return sb.toString()
     }
 
     fun extractJson(text: String): JSONObject? {
-        val cleaned = text.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        // 模型可能在严格 JSON 之后追加隐藏记忆块；先剥掉再解析。
+        val cleaned = CoachMemory.strip(text).trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         if (!cleaned.startsWith('{') || !cleaned.endsWith('}')) return null
         return runCatching {
             val tokener = org.json.JSONTokener(cleaned)
@@ -333,16 +412,61 @@ $PLAN_RULES
         return CoachPlanCodec.decode(send(prompt + "\n上一次输出未通过校验。请重新生成完整、严格、符合日期和剂量要求的 JSON，省略所有解释和代码围栏。"), iso, initialize, expectedDays)
     }
 
+    /** Judge whether the manually linked activity actually completed the planned session. */
+    fun completionPrompt(state: JSONObject, profile: Profile, template: TemplatePlan, iso: String, activityId: String): String {
+        val weeks = PlanEngine.generateWeeks(profile, template, state)
+        val day = weeks.dayForDate(iso)
+        val act = recentActivities(state, 60).firstOrNull { it.optString("id", "") == activityId }
+        val sb = StringBuilder()
+        sb.appendLine("【日期】$iso（周${dowOf(iso)}）")
+        val planned = day?.let { d ->
+            d.calendarTitle + "｜" + d.items.joinToString(" + ") { item ->
+                item.title + " " + item.segs.joinToString { "${it.zone} ${it.min}分" } + item.list.joinToString { " ${it.name} ${it.detail}" }
+            }
+        } ?: "无课表"
+        sb.appendLine("【当日课表】$planned")
+        sb.appendLine("【心率区间 bpm】" + listOf("warm", "e1", "e2", "z3", "z4", "z5").joinToString { "$it=${PlanEngine.hrText(profile, it)}" })
+        sb.appendLine("【恢复与目标】目标=${profile.goal} ${profile.goalDate}；伤情=${profile.injury}；模式=${profile.mode}")
+        val brief = JSONObject()
+        if (act != null) {
+            for (k in listOf("date", "typeKey", "name", "durationSec", "distanceM", "avgHR", "maxHR", "cadence", "load", "teAerobic", "teAnaerobic"))
+                if (!act.isNull(k)) brief.put(k, act.opt(k))
+        }
+        sb.appendLine("【用户手动关联的实际活动】" + (if (act != null) brief.toString() else "未找到该活动"))
+        sb.appendLine("【今日恢复记录】" + (PlanEngine.recordForDate(state, iso)?.let(::recoveryContext) ?: "未记录"))
+        sb.appendLine("【任务】只依据以上数据判断这份课表的完成情况：是否完成（完成 / 部分完成 / 未完成 / 超量）、强度或时长是否偏离、下一次要注意什么。不预测成绩、不做医疗诊断、不编造缺失数据。")
+        sb.appendLine("只输出严格 JSON（不要 markdown）：")
+        sb.appendLine("{\"verdict\":\"完成|部分完成|未完成|超量\",\"score\":0-100的整数,\"comment\":\"100 字以内的中文评语\"}")
+        return sb.toString()
+    }
+
+    internal fun parseCompletion(text: String): JSONObject? {
+        val root = extractJson(text) ?: return null
+        val verdict = root.optString("verdict", "").trim().takeIf { it in setOf("完成", "部分完成", "未完成", "超量") } ?: return null
+        val score = root.optInt("score", -1).takeIf { it in 0..100 } ?: -1
+        val comment = root.optString("comment", "").trim().take(240)
+        return JSONObject().put("verdict", verdict).put("score", score).put("comment", comment)
+    }
+
+    internal fun requestCompletion(prompt: String, send: (String) -> String): JSONObject? {
+        parseCompletion(send(prompt))?.let { return it }
+        return parseCompletion(send(prompt + "\n上一次输出未通过校验。请只输出规定的严格 JSON，不要任何解释或代码围栏。"))
+    }
+
     fun localAdapt(store: PaceStore, profile: Profile, template: TemplatePlan, iso: String): String {
         if (!profile.canSchedule(iso)) return profile.dateNotice(iso, store.data).dynDetail
         if (store.done(iso)) return "今日训练已完成，保留原记录。"
         val local = JSONObject(store.data.toString())
-        local.optJSONObject("coach")?.optJSONObject("dayPlans")?.remove(iso)
+        local.remove("_rev")   // 副本被改动过，不能沿用原状态的修订号缓存键
+        local.optJSONObject("dayPlans")?.optJSONObject(iso)?.takeIf { it.optString("origin", "ai") == "ai" }?.let {
+            local.optJSONObject("dayPlans")?.remove(iso)
+        }
         val day = PlanEngine.generateWeeks(profile, template, local).dayForDate(iso)
         val detail = day?.dynDetail?.takeIf { it.isNotBlank() } ?: "本地规则已按恢复与负荷自动调整"
         store.mutate { st ->
             val coach = st.optJSONObject("coach") ?: JSONObject().also { st.put("coach", it) }
-            coach.optJSONObject("dayPlans")?.remove(iso)
+            val plans = st.optJSONObject("dayPlans")
+            if (plans != null && plans.optJSONObject(iso)?.optString("origin", "ai") == "ai") plans.remove(iso)
             st.put("aiSummary", detail)
             coach.put("lastAdjustAt", java.time.LocalDateTime.now().toString())
             coach.put("lastSummary", detail)

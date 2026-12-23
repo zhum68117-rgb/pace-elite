@@ -41,7 +41,7 @@ private fun combineDetail(previous: JSONObject, update: JSONObject): JSONObject 
             activity.put(key, value)
         }
         for (key in detailSections) if (source.hasRows(key)) merged.put(key, source.optJSONArray(key))
-        for (key in listOf("metrics", "fit", "avgCadence", "_cachedAt", "_partial", "_runSpm")) {
+        for (key in listOf("metrics", "fit", "avgCadence", "_cachedAt", "_partial", "_runSpm", "_local")) {
             if (!source.isNull(key)) merged.put(key, source.opt(key))
         }
     }
@@ -80,11 +80,13 @@ internal class ActivityDetailLoader(
         }
         val hasDetail = detailSections.any { local.hasRows(it) }
         val partial = local.optBoolean("_partial", false)
+        val localOnly = local.optBoolean("_local", false) || summary.optBoolean("imported", false)
         val cachedAt = local.optLong("_cachedAt", 0L)
         val maxAge = if (partial || !hasDetail) PARTIAL_MS else FRESH_MS
         val fresh = cachedAt > 0 && now() - cachedAt in 0L until maxAge
-        if (!connected || (!force && fresh)) {
+        if (!connected || localOnly || (!force && fresh)) {
             val notice = when {
+                localOnly -> ""
                 !connected -> "未连接佳明，当前显示本机记录。"
                 partial -> "部分明细来自上次缓存。"
                 else -> ""

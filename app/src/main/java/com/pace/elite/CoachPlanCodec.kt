@@ -85,9 +85,8 @@ internal object CoachPlanCodec {
         }
     }
 
-    private fun encode(day: PlanDay): JSONObject = JSONObject().apply {
+    internal fun encodeDay(day: PlanDay): JSONObject = JSONObject().apply {
         put("date", day.iso)
-        put("source", "ai")
         put("schemaVersion", 1)
         put("role", day.role)
         put("tone", day.tone)
@@ -128,59 +127,159 @@ internal object CoachPlanCodec {
         return Response(code, reason, summary, parsed)
     }
 
-    /** The caller passes a private copy to ensure incomplete updates are never published. */
-    fun install(state: JSONObject, p: Profile, template: TemplatePlan, response: Response): String {
-        val first = response.days.firstOrNull()?.iso ?: return "没有可用的课表。"
-        if (response.days.any { !p.canSchedule(it.iso) } || !p.canSchedule(LocalDate.now().toString()))
-            return "课表超出本期训练日期，未采用此次调整。"
-        val coach = state.optJSONObject("coach") ?: JSONObject().also { state.put("coach", it) }
-        val plans = coach.optJSONObject("dayPlans") ?: JSONObject().also { coach.put("dayPlans", it) }
+    /** A day is locked when the user already owns it: hand-edited, legacy override, or marked done. */
+    private fun lockedDay(state: JSONObject, iso: String): Boolean {
+        if (state.manualOverride(iso).isNotBlank()) return true
+        if (state.optJSONObject("done")?.optBoolean(iso, false) == true) return true
+        val stored = state.optJSONObject("dayPlans")?.optJSONObject(iso) ?: return false
+        return stored.optString("origin", "user") == "user"
+    }
+
+    /**
+     * Build a pending AI suggestion without touching the stored plan. The user applies it explicitly.
+     * Returns null when the response cannot apply to this period (race passed, dates outside plan, …).
+     */
+    fun buildSuggestion(state: JSONObject, p: Profile, template: TemplatePlan, response: Response): JSONObject? {
+        val first = response.days.firstOrNull()?.iso ?: return null
+        if (response.days.any { !p.canSchedule(it.iso) } || !p.canSchedule(LocalDate.now().toString())) return null
+        val work = JSONObject(state.toString())
+        work.remove("_rev")   // 副本被改动过，不能沿用原状态的修订号缓存键
+        val plans = work.optJSONObject("dayPlans") ?: JSONObject().also { work.put("dayPlans", it) }
+        val coach = work.optJSONObject("coach") ?: JSONObject().also { work.put("coach", it) }
         val now = LocalDateTime.now().toString()
         val rehab = TrainingSafety.inRehab(p)
         val selected = when {
             rehab -> "rehab_return"
-            response.model == "rehab_return" -> CoachKnowledge.activeModel(p, state)
+            response.model == "rehab_return" -> CoachKnowledge.activeModel(p, work)
             else -> response.model
         }
         if (selected != null) {
             coach.put("model", selected).put("modelName", CoachKnowledge.modelName(selected))
-            if (response.model != null) {
-                coach.put("modelReason", when {
-                    selected == "rehab_return" -> "按当前伤情使用低冲击康复模型。"
-                    response.model == "rehab_return" -> "当前非伤病康复期，使用常规训练模型。"
-                    else -> response.reason
-                })
-                coach.put("modelUpdatedAt", now)
-                coach.put("modelSource", "ai")
-            }
+            if (response.model != null) coach.put("modelUpdatedAt", now).put("modelSource", "ai")
         }
-        fun locked(iso: String) = state.manualOverride(iso).isNotBlank() ||
-            state.optJSONObject("done")?.optBoolean(iso, false) == true
-        val editable = response.days.filterNot { locked(it.iso) }
-        for (day in editable) plans.put(day.iso, encode(day))
-        // Use the same calendar pass as rendering, including neighboring manual days and deload weeks.
-        val weeks = PlanEngine.generateWeeks(p, template, state)
+        val editable = response.days.filterNot { lockedDay(state, it.iso) }
+        for (day in editable) {
+            plans.put(day.iso, encodeDay(day).put("origin", "ai").put("updatedAt", now))
+        }
+        // Use the same calendar pass as rendering, including neighbouring manual days and deload weeks.
+        val weeks = PlanEngine.generateWeeks(p, template, work)
         val calendar = response.days.mapNotNull { weeks.dayForDate(it.iso) }.associateBy { it.iso }
+        val days = JSONArray()
         for (day in editable) {
             val safe = calendar[day.iso]
-            if (safe == null) plans.remove(day.iso) else plans.put(day.iso, encode(safe))
+            if (safe == null) plans.remove(day.iso) else {
+                val row = encodeDay(safe).put("origin", "ai").put("updatedAt", now)
+                plans.put(day.iso, row)
+                days.put(JSONObject(row.toString()))
+            }
         }
         val today = calendar[first]
         val summary = when {
-            locked(first) -> "今天已完成或有手动安排，原课表已保留。"
+            lockedDay(state, first) -> "今天已完成或有手动安排，原课表已保留。"
             today == null -> "今天不在当前周期内，未修改当天课表。"
             today.dynStatus in setOf("red", "amber") -> today.dynDetail
             today.items != response.days.first().items || today.items.all { it.type == "rest" } -> "今日安排为${today.items.joinToString(" + ") { it.short }}。"
             else -> response.summary
         }
-        val count = editable.count { calendar.containsKey(it.iso) }
-        val msg = if (response.model != null) "已初始化训练模型，更新 $count 天课表"
-            else if (count == 0) summary else "今日课表已更新为${today?.items?.joinToString(" + ") { it.short }}"
+        val modelReason = when {
+            selected == null -> ""
+            selected == "rehab_return" -> "按当前伤情使用低冲击康复模型。"
+            response.model == "rehab_return" -> "当前非伤病康复期，使用常规训练模型。"
+            else -> response.reason
+        }
+        return JSONObject()
+            .put("at", now)
+            .put("source", if (response.model != null) "init" else "adjust")
+            .put("modelCode", selected ?: "")
+            .put("modelName", selected?.let { CoachKnowledge.modelName(it) } ?: "")
+            .put("modelReason", modelReason)
+            .put("reason", response.reason)
+            .put("summary", summary)
+            .put("first", first)
+            .put("days", days)
+    }
+
+    /**
+     * 对话里的课表建议 → 待确认的 dayPlanSuggestions（与 AI 课表调整同一结构）。
+     * 今天已完成 / 用户手改 / 不在训练期时返回 null，不打扰用户。
+     */
+    fun buildChatSuggestion(
+        state: JSONObject, p: Profile, template: TemplatePlan, iso: String,
+        planJson: JSONObject, fallbackSummary: String
+    ): JSONObject? {
+        if (!p.canSchedule(iso)) return null
+        if (lockedDay(state, iso)) return null
+        val dayObj = planJson.optJSONObject("day") ?: planJson.takeIf { it.has("items") } ?: return null
+        val day = day(iso, dayObj) ?: return null
+        val work = JSONObject(state.toString())
+        work.remove("_rev")
+        val plans = work.optJSONObject("dayPlans") ?: JSONObject().also { work.put("dayPlans", it) }
+        val now = LocalDateTime.now().toString()
+        plans.put(iso, encodeDay(day).put("origin", "ai").put("updatedAt", now))
+        // 与正常渲染同一条路径：让恢复闸门/剂量上限等安全规则再校验一遍。
+        val safe = PlanEngine.generateWeeks(p, template, work).dayForDate(iso) ?: return null
+        val row = encodeDay(safe).put("origin", "ai").put("updatedAt", now)
+        val summary = planJson.optString("summary", "").trim().ifBlank { fallbackSummary.trim() }
+            .takeIf { it.isNotBlank() }?.take(200) ?: planJson.optString("reason", "").trim().take(200)
+        return JSONObject()
+            .put("at", now)
+            .put("source", "chat")
+            .put("modelCode", "")
+            .put("modelName", "")
+            .put("modelReason", "")
+            .put("reason", planJson.optString("reason", "").trim().take(180))
+            .put("summary", summary)
+            .put("first", iso)
+            .put("days", JSONArray().put(JSONObject(row.toString())))
+    }
+
+    /** Apply the pending suggestion: write its days (skipping anything the user locked meanwhile) and model fields. */
+    fun applySuggestion(state: JSONObject, p: Profile): String {
+        val suggestion = state.optJSONObject("dayPlanSuggestions")?.takeIf { it.length() > 0 } ?: return "没有待应用的 AI 建议"
+        val days = suggestion.optJSONArray("days") ?: JSONArray()
+        val coach = state.optJSONObject("coach") ?: JSONObject().also { state.put("coach", it) }
+        val plans = state.optJSONObject("dayPlans") ?: JSONObject().also { state.put("dayPlans", it) }
+        val now = LocalDateTime.now().toString()
+        var applied = 0
+        var skipped = 0
+        var firstShort = ""
+        for (i in 0 until days.length()) {
+            val row = days.optJSONObject(i) ?: continue
+            val iso = row.optString("date", "")
+            if (iso.isEmpty() || !p.canSchedule(iso)) continue
+            if (lockedDay(state, iso)) { skipped++; continue }
+            val day = parseDayPlanStored(iso, row) ?: continue
+            plans.put(iso, JSONObject(row.toString()).put("origin", "ai").put("updatedAt", now))
+            if (applied == 0) firstShort = day.items.joinToString(" + ") { it.short }
+            applied++
+        }
+        val code = suggestion.optString("modelCode", "").takeIf { c -> CoachKnowledge.presets.any { it.code == c } }
+        if (code != null && (code == "rehab_return" || !TrainingSafety.inRehab(p))) {
+            coach.put("model", code).put("modelName", CoachKnowledge.modelName(code))
+            val reason = suggestion.optString("modelReason", "")
+            if (reason.isNotBlank()) coach.put("modelReason", reason)
+            coach.put("modelUpdatedAt", now).put("modelSource", "ai")
+        }
+        val summary = suggestion.optString("summary", "")
+        val source = suggestion.optString("source", "adjust")
         coach.put("lastAdjustAt", now).put("lastSummary", summary)
-        state.put("aiSummary", summary)
+        if (summary.isNotBlank()) state.put("aiSummary", summary)
+        val msg = when {
+            applied == 0 -> if (skipped > 0) "没有可应用的日期（已完成或已手动锁定）" else "建议里没有可应用的日期"
+            source == "init" -> "已应用 AI 课表（$applied 天）"
+            else -> "今日课表已更新为「$firstShort」"
+        }
         val log = state.optJSONArray("aiLog") ?: JSONArray().also { state.put("aiLog", it) }
-        log.put(JSONObject().put("role", "coach").put("text", "$first $msg。$summary"))
-        while (log.length() > 40) log.remove(0)
+        log.put(JSONObject().put("role", "coach").put("text", "${suggestion.optString("first", "")} $msg。$summary"))
+        CoachChatRunner.trimLog(log)
+        state.remove("dayPlanSuggestions")
         return msg
+    }
+
+    /** Compatibility: build a suggestion and apply it immediately (tests / non-interactive callers). */
+    fun install(state: JSONObject, p: Profile, template: TemplatePlan, response: Response): String {
+        val suggestion = buildSuggestion(state, p, template, response) ?: return "课表超出本期训练日期，未采用此次调整。"
+        state.put("dayPlanSuggestions", suggestion)
+        return applySuggestion(state, p)
     }
 }

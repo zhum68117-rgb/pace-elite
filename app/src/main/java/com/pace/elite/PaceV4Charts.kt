@@ -299,7 +299,13 @@ fun V4LineChart(
 
             var minV = valid.min()
             var maxV = valid.max()
-            if (abs(maxV - minV) < 0.0001f) { minV -= 1f; maxV += 1f }
+            // A nearly constant series must not be magnified into noise: keep a small minimum span.
+            val floorSpan = max(1f, abs(maxV) * 0.02f)
+            if (maxV - minV < floorSpan) {
+                val mid = (maxV + minV) / 2f
+                minV = mid - floorSpan / 2f
+                maxV = mid + floorSpan / 2f
+            }
             val span = maxV - minV
             minV -= span * 0.18f
             maxV += span * 0.18f

@@ -56,7 +56,7 @@ class TrainingPaceTest {
         garmin.remove("racePredictions")
         state.put("intervalResults", times)
         assertNull(current().items.single().mainStep()!!.suggestedPace)
-        assertTrue(dayTrainingTarget(current(), profile)!!.endsWith("150–156 bpm"))
+        assertTrue(dayTrainingTarget(current(), profile)!!.endsWith("153–166 bpm"))
         garmin.put("racePredictions", JSONObject().put("time5K", 1).put("time10K", "NaN").put("timeMarathon", 85000))
         assertNull(TrainingPace.from(profile, garmin))
     }
@@ -72,7 +72,7 @@ class TrainingPaceTest {
         assertEquals("佳明缓存 · $iso", item.paceSource)
         assertEquals(listOf("warm", "e2", "warm"), item.segs.map { it.zone })
         assertTrue(item.segs.all { it.suggestedPace != null })
-        assertEquals("主段建议 4:55–5:10/km · 150–156 bpm", dayTrainingTarget(saved, profile))
+        assertEquals("主段建议 4:50–5:05/km · 153–166 bpm", dayTrainingTarget(saved, profile))
     }
 
     @Test fun normalAutomaticCalendarGeneratesPacesAndLeavesStrengthAlone() {
@@ -113,8 +113,8 @@ class TrainingPaceTest {
     @Test fun watchRetainsTimeAndHeartRateTargetAndIncludesSuggestedPace() {
         val work = steps(current()).getJSONObject(1)
         assertEquals(1800, work.getInt("endConditionValue"))
-        assertEquals(150, work.getInt("targetValueOne"))
-        assertEquals(156, work.getInt("targetValueTwo"))
-        assertTrue(work.getString("description").contains("4:55–5:10/km"))
+        assertEquals(153, work.getInt("targetValueOne"))
+        assertEquals(166, work.getInt("targetValueTwo"))
+        assertTrue(work.getString("description").contains("4:50–5:05/km"))
     }
 }

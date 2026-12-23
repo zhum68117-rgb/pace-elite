@@ -1,5 +1,7 @@
 package com.pace.elite
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -431,7 +433,7 @@ fun V4TrainingStatusScreen(
 }
 
 @Composable
-fun V4CoachScreen(
+internal fun V4CoachScreen(
     store: PaceStore,
     dark: Boolean,
     backdrop: LayerBackdrop?,
@@ -442,6 +444,7 @@ fun V4CoachScreen(
     garminState: JSONObject,
     activities: JSONArray,
     health: JSONArray,
+    chatRunner: CoachChatRunner,
     onOpenAi: () -> Unit,
     onOpenTrainingStatus: () -> Unit,
     onRecovery: () -> Unit,
@@ -474,73 +477,76 @@ fun V4CoachScreen(
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val text = o.optString("text", "").trim()
-            if (text.isEmpty()) null else CoachChatMessage(
-                if (o.optString("role", "coach") == "user") "user" else "coach", text
-            )
+            if (text.isEmpty()) null else {
+                val srcs = ArrayList<ResearchSource>()
+                o.optJSONArray("sources")?.let { sa ->
+                    for (j in 0 until sa.length()) ResearchSource.fromJson(sa.optJSONObject(j))?.let { srcs += it }
+                }
+                CoachChatMessage(
+                    if (o.optString("role", "coach") == "user") "user" else "coach",
+                    text, srcs, o.optString("note", ""), i
+                )
+            }
         }
     }
+    val aiConfig = store.data.optJSONObject("ai") ?: JSONObject()
+    var thinkLevel by remember { mutableStateOf(ThinkLevel.of(aiConfig.optString("thinkLevel", "mid"))) }
+    var webSearch by remember { mutableStateOf(aiConfig.optBoolean("webSearch", true)) }
     var chatOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var input by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var chatError by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val sending = chatRunner.sending
+    val chatError = chatRunner.error
+    val phase = chatRunner.phase
+    val chatSuggestion = store.data.optJSONObject("dayPlanSuggestions")
+        ?.takeIf { it.length() > 0 && it.optString("source") == "chat" }
+
+    fun persistAiPrefs(level: ThinkLevel = thinkLevel, web: Boolean = webSearch) {
+        store.mutate { st ->
+            val cfg = st.optJSONObject("ai") ?: JSONObject().also { st.put("ai", it) }
+            cfg.put("thinkLevel", level.key); cfg.put("webSearch", web)
+        }
+    }
 
     // System back returns from the conversation to the briefing before leaving the Coach tab.
     PaceBackHandler(enabled = chatOpen) { chatOpen = false }
-
-    fun appendLog(role: String, text: String) {
-        store.mutate { st ->
-            val arr = st.optJSONArray("aiLog") ?: JSONArray().also { st.put("aiLog", it) }
-            arr.put(JSONObject().put("role", role).put("text", text))
-            while (arr.length() > 40) arr.remove(0)
-        }
-    }
 
     fun sendMessage() {
         val q = input.trim()
         if (q.isBlank() || sending) return
         chatOpen = true
-        chatError = null
+        chatRunner.clearError()
         val config = store.data.optJSONObject("ai") ?: JSONObject()
-        val key = config.optString("apiKey", "").trim()
+        val key = store.aiKey()
         input = ""
         if (key.isEmpty()) {
-            appendLog("user", q)
-            chatError = "请先在 AI 教练配置中填写 DeepSeek API Key。"
+            chatRunner.appendLog("user", q)
+            chatRunner.fail("请先在 AI 教练配置中填写 DeepSeek API Key。")
             return
         }
         val urgent = TrainingSafety.stopAdvice(JSONObject().put("note", q)) ?:
             TrainingSafety.stopAdvice(store.daily(today.iso))
         if (urgent != null) {
-            appendLog("user", q)
-            appendLog("coach", urgent)
+            chatRunner.appendLog("user", q)
+            chatRunner.appendLog("coach", urgent)
             return
         }
         if (asksForRacePrediction(q)) {
-            appendLog("user", q)
-            appendLog("coach", garminPredictionReply(store.data.optJSONObject("garmin")))
+            chatRunner.appendLog("user", q)
+            chatRunner.appendLog("coach", garminPredictionReply(store.data.optJSONObject("garmin")))
             return
         }
-        appendLog("user", q)
-        sending = true
-        val base = config.optString("baseUrl", "https://api.deepseek.com/v1").trimEnd('/')
-        val model = config.optString("model", "deepseek-chat")
-        val prompt = CoachKnowledge.buildContext(store.data, profile, store.template(), today.iso) +
-            "\n【用户问题】$q"
-        scope.launch {
-            try {
-                val txt = withContext(Dispatchers.IO) {
-                    GarminService.postChatPublic("$base/chat/completions", key, model, CoachKnowledge.chatSystemPrompt(), prompt)
-                }
-                appendLog("coach", txt)
-            } catch (cancel: kotlinx.coroutines.CancellationException) {
-                throw cancel
-            } catch (e: Exception) {
-                chatError = "AI 调用失败。" + coachError(e)
-            } finally {
-                sending = false
-            }
-        }
+        // 多轮上下文：取本轮提问之前最近的对话（最多 6 条），随请求一并发出。
+        val history = CoachResearch.recentTurns(messages)
+        chatRunner.appendLog("user", q)
+        val context = CoachKnowledge.buildContext(store.data, profile, store.template(), today.iso, q)
+        chatRunner.send(
+            question = q, history = history, level = thinkLevel, webEnabled = webSearch,
+            baseUrl = config.optString("baseUrl", "https://api.deepseek.com/v1"),
+            model = config.optString("model", "deepseek-chat"),
+            apiKey = key,
+            context = context,
+            systemPrompt = CoachKnowledge.chatSystemPrompt()
+        )
     }
 
     Column(
@@ -550,7 +556,9 @@ fun V4CoachScreen(
             CoachChatTopBar(
                 dark = dark,
                 onBackToBriefing = { chatOpen = false },
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 6.dp)
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 6.dp),
+                canClear = messages.isNotEmpty(),
+                onClear = { chatRunner.clearLog() }
             )
             CoachChatThread(
                 messages = messages,
@@ -558,7 +566,11 @@ fun V4CoachScreen(
                 error = chatError,
                 dark = dark,
                 onOpenAi = onOpenAi,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onDelete = { idx -> chatRunner.deleteLogAt(idx) },
+                suggestion = chatSuggestion,
+                onApplySuggestion = { store.mutate { CoachPlanCodec.applySuggestion(it, profile) } },
+                onDismissSuggestion = { store.clearPlanSuggestion() }
             )
         } else {
             LazyColumn(
@@ -599,7 +611,13 @@ fun V4CoachScreen(
             onValueChange = { input = it },
             onSend = { sendMessage() },
             sending = sending,
-            dark = dark
+            dark = dark,
+            phase = if (sending) phase else "",
+            thinkLevel = thinkLevel,
+            onThinkLevel = { level -> thinkLevel = level; persistAiPrefs(level = level) },
+            webSearch = webSearch,
+            onWebSearch = { on -> webSearch = on; persistAiPrefs(web = on) },
+            onStop = { chatRunner.cancel() }
         )
     }
 }
@@ -636,8 +654,29 @@ fun V4SettingsScreen(
 ) {
     val theme = store.theme()
     val ai = store.data.optJSONObject("ai") ?: JSONObject()
-    val hasAi = ai.optString("apiKey", "").isNotEmpty()
+    val hasAi = store.aiKey().isNotEmpty()
     val aiModel = ai.optString("model", "deepseek-chat")
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty() || importing) return@rememberLauncherForActivityResult
+        importing = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try { ActivityFileImporter.importUris(context, uris) }
+                catch (e: Exception) { ActivityImportResult(problem = "导入失败：" + (e.message ?: "无法读取文件")) }
+            }
+            val saved = store.addImportedActivities(result.activities)
+            importing = false
+            onMessage(when {
+                saved > 0 && result.skipped > 0 -> "已导入 $saved 条活动，跳过 ${result.skipped} 个文件"
+                saved > 0 -> "已导入 $saved 条活动"
+                result.problem.isNotBlank() -> result.problem
+                else -> "没有可导入的活动文件"
+            })
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize().pullRebound(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 40.dp),
@@ -649,11 +688,13 @@ fun V4SettingsScreen(
                 connected = connected,
                 garminState = garminState,
                 syncing = syncing,
+                importing = importing,
                 hasAi = hasAi,
                 aiModel = aiModel,
                 onSync = onSync,
                 onConnect = onConnect,
                 onLogout = onLogout,
+                onImport = { if (!importing) importLauncher.launch(arrayOf("*/*")) },
                 onOpenAi = onOpenAi
             )
         }

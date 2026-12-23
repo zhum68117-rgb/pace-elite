@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.json.JSONObject
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -115,6 +116,10 @@ internal fun TrainWeekSection(
                 style = PaceT.Meta, maxLines = 1
             )
         }
+        if (week.note.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(week.note, color = c.onBackgroundVariant, style = PaceT.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(10.dp))
         PaceWeekStrip(week, day.iso, store, dark, onSelectIso, todayIso)
         Spacer(Modifier.height(4.dp))
@@ -129,6 +134,49 @@ internal fun TrainWeekSection(
                 onSelectWeek(weekIndex + 1)
             }
         }
+        var adjustOpen by rememberSaveable(week.start) { mutableStateOf(false) }
+        PaceTextAction(if (adjustOpen) "收起本周调整" else "调整本周", dark) { adjustOpen = !adjustOpen }
+        PaceReveal(adjustOpen) {
+            WeekAdjustPanel(week, dark, store, profile)
+        }
+    }
+}
+
+/** Week-scoped adjustments: move the long / quality day inside this week and scale its volume. */
+@Composable
+private fun WeekAdjustPanel(week: PlanWeek, dark: Boolean, store: PaceStore, profile: Profile) {
+    val c = MiuixTheme.colorScheme
+    val train = profile.trainDays.filter { it in 0..6 }.toSet()
+    if (train.isEmpty()) return
+    val choices = weekChoices(train, profile.longDay, profile.qualityDay)
+    val edit = store.weekEdit(week.start)
+    val longDay = edit?.optInt("longDay", choices.long ?: -1)?.takeIf { it in train } ?: (choices.long ?: -1)
+    val qualityDay = edit?.optInt("qualityDay", choices.quality ?: -1)?.takeIf { it in train && it != longDay }
+        ?: weekChoices(train, longDay, choices.quality ?: -1).quality ?: -1
+    val scale = edit?.optDouble("scale", 1.0)?.takeIf { it.isFinite() } ?: 1.0
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        PaceWeekdayPicker("本周长课日", setOfNotNull(longDay.takeIf { it in 0..6 }), train, select = { i ->
+            store.setWeekEdit(week.start, i, if (i == qualityDay) null else qualityDay, scale)
+        })
+        PaceWeekdayPicker("本周质量课日", setOfNotNull(qualityDay.takeIf { it in 0..6 }), train - setOfNotNull(longDay), select = { i ->
+            store.setWeekEdit(week.start, longDay, i, scale)
+        })
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("本周时长", color = c.onBackgroundVariant, style = PaceT.Meta, modifier = Modifier.weight(1f))
+            if (edit != null) PaceTextAction("恢复默认", dark) { store.clearWeekEdit(week.start) }
+        }
+        Spacer(Modifier.height(8.dp))
+        PaceSegmentedChoice(
+            options = listOf("1.0" to "100%", "0.85" to "85%", "0.7" to "70%"),
+            selected = when {
+                scale >= 0.95 -> "1.0"
+                scale >= 0.8 -> "0.85"
+                else -> "0.7"
+            },
+            onSelect = { key -> store.setWeekEdit(week.start, longDay.takeIf { it in 0..6 }, qualityDay.takeIf { it in 0..6 }, key.toDouble()) }
+        )
+        PaceFormNote("只影响这一周：可把长课日 / 质量课日挪到本周其它可训练日，或按 85% / 70% 缩放有氧与阈值时长。", dark)
     }
 }
 
@@ -148,7 +196,8 @@ internal fun TrainDaySection(
     onDone: () -> Unit,
     onOpenOverride: () -> Unit,
     onOpenDaily: () -> Unit,
-    onPushWorkout: () -> Unit
+    onPushWorkout: () -> Unit,
+    onRevertDay: () -> Unit = {}
 ) {
     val c = MiuixTheme.colorScheme
     val explanation = if (day.adjustedManual) day.dynReasons.joinToString("；") else day.dynDetail
@@ -162,7 +211,12 @@ internal fun TrainDaySection(
         PaceSectionHeader("TODAY", PaceDotGlyph.Calendar, dark, right = "修改", onRight = onOpenOverride)
         Spacer(Modifier.height(16.dp))
         Text(
-            day.iso + " · 周" + day.dow + if (day.manualTitle != null) " · 手动安排" else "",
+            day.iso + " · 周" + day.dow + when {
+                day.origin == "user" -> " · 手动修改"
+                day.origin == "ai" -> " · AI 调整"
+                day.manualTitle != null -> " · 手动安排"
+                else -> ""
+            },
             color = c.onBackgroundVariant, style = PaceT.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(8.dp))
@@ -201,6 +255,101 @@ internal fun TrainDaySection(
             if (canPush) {
                 Spacer(Modifier.width(18.dp))
                 PaceTextAction(pushLabel, dark, enabled = !pushing) { onPushWorkout() }
+            }
+            if (day.origin != null || day.manualTitle != null) {
+                Spacer(Modifier.width(18.dp))
+                PaceTextAction("还原默认", dark) { onRevertDay() }
+            }
+        }
+    }
+}
+
+/**
+ * ACTUAL — today's (or the selected day's) recorded activities. The user links one activity to the
+ * session by hand, then may ask the AI coach to judge how completely the session was done.
+ */
+@Composable
+internal fun TrainActualSection(
+    day: PlanDay,
+    dark: Boolean,
+    activities: List<JSONObject>,
+    linked: JSONObject?,
+    review: JSONObject?,
+    reviewing: Boolean,
+    aiReady: Boolean,
+    onLink: (String?) -> Unit,
+    onReview: () -> Unit,
+    onOpenActivity: (JSONObject) -> Unit
+) {
+    val c = MiuixTheme.colorScheme
+    val linkedId = linked?.optString("id", "").orEmpty()
+    fun meta(a: JSONObject): String {
+        val parts = mutableListOf<String>()
+        val dur = a.optDouble("durationSec", 0.0); if (dur > 0) parts += v4FmtDuration(dur)
+        val dist = a.optDouble("distanceM", 0.0); if (dist > 0) parts += v4FmtDist(dist)
+        val hr = a.optDouble("avgHR", 0.0); if (hr > 0) parts += "均心 ${hr.toInt()}"
+        return parts.joinToString(" · ")
+    }
+    Column(Modifier.fillMaxWidth()) {
+        PaceSectionHeader(
+            "ACTUAL", PaceDotGlyph.Run, dark,
+            right = review?.optString("verdict", "")?.takeIf { it.isNotBlank() }
+        )
+        Spacer(Modifier.height(12.dp))
+        if (activities.isEmpty()) {
+            Text("这一天还没有活动记录。同步佳明或导入活动文件后可关联到当天课表。", color = c.onBackgroundVariant, style = PaceT.Meta)
+            return@Column
+        }
+        activities.forEachIndexed { index, act ->
+            val id = act.optString("id", "")
+            val isLinked = id.isNotEmpty() && id == linkedId
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        act.optString("name", act.optString("typeKey", "活动")), color = PaceN.display(dark),
+                        style = PaceT.ItemTitle, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(meta(act), color = c.onBackgroundVariant, style = PaceT.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(10.dp))
+                if (isLinked) Text("已关联", color = PaceN.display(dark), style = PaceT.Meta, maxLines = 1)
+                else PaceTextAction("关联", dark, align = Alignment.CenterEnd) { onLink(id) }
+            }
+            if (index < activities.lastIndex) PaceHairline(dark)
+        }
+        if (linked != null) {
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                PaceTextAction("查看活动详情", dark) { onOpenActivity(linked) }
+                if (linkedId.isNotEmpty()) {
+                    Spacer(Modifier.width(18.dp))
+                    PaceTextAction("取消关联", dark) { onLink(null) }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            PaceTextAction(
+                if (reviewing) "AI 评判中…" else "AI 评判完成情况",
+                dark, enabled = !reviewing && aiReady
+            ) { onReview() }
+            if (!aiReady) PaceFormNote("配置 AI 教练 API Key 后可让 AI 评判这份课表的完成情况。", dark)
+            if (review != null) {
+                Spacer(Modifier.height(8.dp))
+                PaceHairline(dark)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "AI 评判 · " + review.optString("verdict", "—"), color = PaceN.display(dark),
+                        style = PaceT.ItemTitle, modifier = Modifier.weight(1f)
+                    )
+                    val score = review.optInt("score", -1)
+                    if (score in 0..100) Text("$score", color = PaceN.display(dark), style = PaceT.Value15)
+                }
+                val comment = review.optString("comment", "")
+                if (comment.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    PaceMarkdownText(comment, dark, color = c.onBackgroundVariant)
+                }
             }
         }
     }
