@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget palette, light mode. Values mirror PaceN (PaceNothing.kt) light tokens 1:1. -->
+<resources>
+    <!-- PaceN.Card -->
+    <color name="pace_w_bg">#FFFFFFFF</color>
+    <!-- PaceN.BorderLight -->
+    <color name="pace_w_border">#FFE2E2E2</color>
+    <!-- PaceN.DisplayLight -->
+    <color name="pace_w_display">#FF000000</color>
+    <!-- PaceN.SecondaryLight -->
+    <color name="pace_w_secondary">#FF585A5A</color>
+    <!-- PaceN.Success / Warning / Accent -->
+    <color name="pace_w_green">#FF4A9E5C</color>
+    <color name="pace_w_amber">#FFD4A843</color>
+    <color name="pace_w_red">#FFD71921</color>
+    <!-- 25×25 Glyph Matrix: unlit LEDs at ~7.5% ink, neutral heart glyph in secondary -->
+    <color name="pace_w_matrix_dim">#13000000</color>
+    <color name="pace_w_matrix_heart">#FF585A5A</color>
+    <!-- PaceDotRule hairline -->
+    <color name="pace_w_dot_rule">#47585A5A</color>
+    <!-- PaceBackground dot field (sparse staggered texture) -->
+    <color name="pace_w_field_dot">#10000000</color>
+    <!-- Unlit dots of the score meter (display ink at low alpha) -->
+    <color name="pace_w_dot_dim">#29000000</color>
+    <!-- Instrument bezel ticks / corner brackets -->
+    <color name="pace_w_bezel">#4D585A5A</color>
+    <!-- Accent text (PaceN.AccentTextLight / AccentTextDark) for the LIVE marker -->
+    <color name="pace_w_accent_text">#FFC2141C</color>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Home-screen widget metadata (ColorOS / Android AppWidgetHost).
+  · 3×2 default cell, resizable down to a one-row strip and up to wide cards
+  · previewLayout (API 31+) gives the ColorOS widget picker a faithful Nothing OS preview
+  · refresh: 30 min periodic + app push + TIME_SET / TIMEZONE_CHANGED / LOCALE_CHANGED
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeWidth="600dp"
+    android:maxResizeHeight="600dp"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/pace_widget"
+    android:previewLayout="@layout/pace_widget_preview"
+    android:description="@string/widget_description"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

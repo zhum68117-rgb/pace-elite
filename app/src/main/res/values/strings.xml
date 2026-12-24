@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 桌面小组件（ColorOS / Android 桌面卡片） -->
+    <string name="widget_description">今日课表与恢复灯，轻点打开 Pace Elite</string>
+    <string name="status_widget_description">今日恢复分、健康指标与训练状态，轻点打开 Pace Elite</string>
+</resources>

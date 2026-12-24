@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LED panel breathing: fade in 0.55 → 1.0 (paired with widget_led_out, flip every 2.2 s). -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fromAlpha="0.55"
+    android:toAlpha="1.0"
+    android:duration="1000"
+    android:interpolator="@android:anim/accelerate_decelerate_interpolator" />

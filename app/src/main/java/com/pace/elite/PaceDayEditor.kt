@@ -35,6 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -299,7 +302,9 @@ private fun EditorChip(text: String, selected: Boolean, dark: Boolean, onClick: 
     Box(
         Modifier.elasticPress(depth = .03f).clip(shape).background(bg)
             .border(1.dp, if (selected) PaceN.display(dark) else PaceN.borderVisible(dark), shape)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
+            .semantics { contentDescription = text; this.selected = selected }
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) { Text(text, color = ink, style = PaceT.Meta, maxLines = 1) }
 }

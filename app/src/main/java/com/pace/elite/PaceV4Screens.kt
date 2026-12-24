@@ -324,7 +324,7 @@ private fun v4FindNum(root: Any?, keys: List<String>): Double? {
     }?.takeIf { it.isFinite() }
 }
 
-private fun v4TrainingTone(raw: String): Pair<String, String> {
+internal fun v4TrainingTone(raw: String): Pair<String, String> {
     val s = raw.uppercase()
     return when {
         s.contains("PEAKING") || (s.contains("PRODUCTIVE") && !s.contains("UNPRODUCTIVE")) -> "高效训练" to "训练负荷有效，体能与状态正在提升"
@@ -338,7 +338,7 @@ private fun v4TrainingTone(raw: String): Pair<String, String> {
     }
 }
 
-private fun v4TrainingToneCode(raw: String): String {
+internal fun v4TrainingToneCode(raw: String): String {
     val s = raw.uppercase()
     return when {
         s.contains("PEAKING") || (s.contains("PRODUCTIVE") && !s.contains("UNPRODUCTIVE")) -> "green"
@@ -659,6 +659,31 @@ fun V4SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var importing by remember { mutableStateOf(false) }
+    var notifyOn by remember { mutableStateOf(store.data.optJSONObject("notify")?.optBoolean("enabled", false) == true) }
+    fun applyNotify(on: Boolean) {
+        notifyOn = on
+        store.mutate { st ->
+            val n = st.optJSONObject("notify") ?: JSONObject().also { st.put("notify", it) }
+            n.put("enabled", on)
+        }
+        if (on) {
+            PaceNotify.ensureChannel(context)
+            PaceNotify.scheduleReminder(context)
+        } else {
+            PaceNotify.cancelReminder(context)
+            PaceNotify.cancel(context)
+        }
+    }
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) applyNotify(true) else { notifyOn = false; onMessage("未授予通知权限，已保持关闭") }
+    }
+    val onToggleNotify: (Boolean) -> Unit = { want ->
+        if (!want) applyNotify(false)
+        else if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else applyNotify(true)
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty() || importing) return@rememberLauncherForActivityResult
         importing = true
@@ -706,7 +731,9 @@ fun V4SettingsScreen(
                 template = template,
                 onTheme = onTheme,
                 onOpenTemplate = onOpenTemplate,
-                onOpenHrZones = onOpenHrZones
+                onOpenHrZones = onOpenHrZones,
+                notifyEnabled = notifyOn,
+                onNotify = onToggleNotify
             )
         }
         item(key = "data") { SettingsDataSection(dark, onOpenData) }

@@ -34,8 +34,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -81,6 +79,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -176,6 +175,8 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         var stack by remember { mutableStateOf(PaceNavigation()) }
         val tab = stack.tab
         val page = stack.page
+        // 大屏 / 横屏：内容限制在 600dp 居中列，避免整行被拉伸；手机竖屏不受影响。
+        val wideScreen = LocalConfiguration.current.screenWidthDp >= 600
         val savedRoutes = rememberSaveableStateHolder()
         var uiMsg by remember { mutableStateOf<String?>(null) }
         var syncing by remember { mutableStateOf(false) }
@@ -214,6 +215,22 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         val todayIso = calendarDate
         val todayWeek = weeks.indexForDate(todayIso)
         val todayDay = weeks.dayForDate(todayIso) ?: profile.dateNotice(todayIso, store.data)
+        val todayDone = store.done(todayIso)
+        val notifyEnabled = store.data.optJSONObject("notify")?.optBoolean("enabled", false) == true
+        // 桌面小组件（今日课表 + 今日状态）+ 今日训练通知：跟着课表 / 恢复灯 / 健康数据 / 完成状态刷新（IO 线程）。
+        LaunchedEffect(todayDay.iso, todayDay.calendarTitle, todayDay.workoutDescription, todayDay.dynStatus, todayDone, notifyEnabled, store.data) {
+            withContext(Dispatchers.IO) {
+                val info = PaceWidget.infoFor(todayDay, todayDone)
+                PaceWidget.push(context, info)
+                PaceStatusWidget.push(context, PaceStatusWidget.infoFor(store.data, profile, todayDay))
+                if (notifyEnabled) {
+                    PaceNotify.publish(context, info.title, info.detail, PaceWidget.statusLabel(info.status).first)
+                    PaceNotify.scheduleReminder(context)
+                } else {
+                    PaceNotify.cancel(context)
+                }
+            }
+        }
         val day = weeks.dayForDate(selectedIso) ?: weeks.dayForDate(todayIso)
             ?: weeks.firstOrNull()?.days?.firstOrNull() ?: todayDay
         val weekIndex = weeks.indexForDate(day.iso)
@@ -323,8 +340,11 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
             }
         }
 
+        val pendingStateDrop = remember { mutableStateListOf<String>() }
         fun goPage(target: String?) {
-            if (target == null && stack.page != null) savedRoutes.removeState(stack.current.key)
+            // Saved state of a leaving page is dropped only after its exit transition has finished
+            // (see the cleanup effect below) — removing it mid-transition resets the page's state while it is still visible.
+            if (target == null) stack.page?.let { pendingStateDrop.add("page:$it") }
             stack = stack.open(target)
         }
 
@@ -371,11 +391,21 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
         val route = stack.current
         // Standard back only: no predictive gesture seeking. The page transition plays on commit.
         PaceBackHandler(enabled = stack.parent != null) { back() }
-        // Keep outgoing detail / metric data composed until its exit transition has finished.
+        // Keep outgoing detail / metric data composed until its exit transition has finished,
+        // then release it together with the saved state of pages that are no longer on the stack.
         LaunchedEffect(route) {
-            delay(420)
+            delay(PaceMotion.CLEANUP.toLong())
             if (!stack.containsPage("detail")) detailVisit = null
             if (!stack.containsPage("healthMetric")) healthDetailKey = null
+            if (pendingStateDrop.isNotEmpty()) {
+                for (key in pendingStateDrop.toList()) {
+                    val name = key.removePrefix("page:")
+                    if (!stack.containsPage(name)) {
+                        savedRoutes.removeState(key)
+                        pendingStateDrop.remove(key)
+                    }
+                }
+            }
         }
         // Nothing OS: no blur, no glass sampling — backdrops are no longer captured.
         CompositionLocalProvider(LocalRealGlass provides false) {
@@ -384,7 +414,8 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                     PaceBackground(Modifier.fillMaxSize(), dark, tab)
                     AnimatedContent(
                         targetState = route,
-                        modifier = Modifier.fillMaxSize().clipToBounds(),
+                        modifier = (if (wideScreen) Modifier.fillMaxHeight().widthIn(max = 600.dp).align(Alignment.TopCenter)
+                            else Modifier.fillMaxSize()).clipToBounds(),
                         transitionSpec = { paceTransform(header = false) },
                         contentKey = { it.key },
                         label = "Pace content"
@@ -533,7 +564,8 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                         }
                     }
                 }
-                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                Box(Modifier.align(Alignment.TopCenter)
+                    .then(if (wideScreen) Modifier.widthIn(max = 600.dp).fillMaxWidth() else Modifier.fillMaxWidth())
                     .flatHeader(contentBackdrop, dark).statusBarsPadding().height(PaceN.HeaderHeight)) {
                     AnimatedContent(
                         targetState = route,
@@ -548,11 +580,10 @@ fun PaceApp(store: PaceStore, garmin: GarminService) {
                 }
                 AnimatedVisibility(
                     visible = page == null,
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                    enter = fadeIn(tween(220, delayMillis = 60, easing = PaceEase)) +
-                        slideInVertically(tween(280, easing = PaceEase)) { it / 3 },
-                    exit = fadeOut(tween(160, easing = PaceEase)) +
-                        slideOutVertically(tween(200, easing = PaceEase)) { it / 4 }
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .then(if (wideScreen) Modifier.widthIn(max = 600.dp).fillMaxWidth() else Modifier.fillMaxWidth()),
+                    enter = fadeIn(tween(PaceMotion.BAR, easing = PaceEase)),
+                    exit = fadeOut(tween(PaceMotion.BAR, easing = PaceEase))
                 ) {
                     PaceTabBar(
                         selectedIndex = tab,
@@ -617,7 +648,9 @@ private fun PaceScene(
         }
     }
     Box(Modifier.fillMaxSize().then(guard)) {
-        if (!scene.root) PaceBackground(Modifier.fillMaxSize(), dark, tab)
+        // Every page — tab roots included — paints an opaque paper layer so transitions never let
+        // the outgoing page ghost through the incoming one.
+        PaceBackground(Modifier.fillMaxSize(), dark, tab)
         Box(Modifier.fillMaxSize().statusBarsPadding().clipToBounds()) {
             states.SaveableStateProvider(scene.key, content)
         }

@@ -74,7 +74,8 @@ internal fun PaceTabBar(
             PaceTabs.forEachIndexed { i, item ->
                 val selected = i == selectedIndex
                 val fg by animateColorAsState(
-                    if (selected) PaceN.display(dark) else PaceN.secondary(dark), tween(180), label = "Tab ink")
+                    if (selected) PaceN.display(dark) else PaceN.secondary(dark),
+                    tween(PaceMotion.TAB_IN, easing = PaceEase), label = "Tab ink")
                 val interaction = remember { MutableInteractionSource() }
                 Column(
                     Modifier.weight(1f).testTag("tab_$i").semantics {

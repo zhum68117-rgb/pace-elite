@@ -89,47 +89,66 @@ internal data class PaceNavigation(val tab: Int = 0, private val pages: List<Str
     }
 }
 
-/** Nothing motion: one crisp ease-out curve, no spring and no bounce. */
-internal val PaceEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+/** Nothing motion: one crisp ease-out curve — fast off the mark, soft landing, no spring, no bounce. */
+internal val PaceEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/** One timing set for every navigation transition in the app (milliseconds). */
+internal object PaceMotion {
+    /** push / pop: the moving page and the page beneath are locked to the same clock. */
+    const val PAGE = 260
+    /** header follows the page on that same clock, with a fraction of the travel. */
+    const val HEADER = 260
+    /** tab switch is a fade-through — the old page is gone before the new one arrives. */
+    const val TAB_OUT = 90
+    const val TAB_GAP = 70
+    const val TAB_IN = 180
+    /** bottom tab bar / overlay chrome. */
+    const val BAR = 180
+    /** transient page payloads and saved state are released after the transition has finished. */
+    const val CLEANUP = 320
+}
 
 /**
- * Pages lead with a short travel + fade: forward entries come from the right, exits settle left;
- * back reverses that with the outgoing page lifting away. Tabs use a quieter fade-through.
+ * The app's navigation vocabulary (no spring, no bounce):
+ *
+ * · push / pop — the child page slides a full width, the page underneath parallaxes 26 % the other
+ *   way. The moving child is always the top layer: on push it is the new page, on pop it is the page
+ *   leaving, so the parent is uncovered from beneath. Both layers share one clock (260 ms).
+ * · tabs — fade-through: the old tab fades out in 90 ms, the new one fades in after a 70 ms beat.
+ *   No travel, no scale — only the content changes.
+ * · header — the same page direction at 12 % travel, same clock, so it reads as part of the page.
  */
 internal fun AnimatedContentTransitionScope<PaceRoute>.paceTransform(header: Boolean): ContentTransform {
     val forward = initialState.forwardTo(targetState)
     val tabs = initialState.root && targetState.root
     val sign = if (forward) 1 else -1
 
-    if (header) {
-        val enter = fadeIn(tween(180, delayMillis = 20, easing = PaceEase), initialAlpha = .55f) +
-            slideInHorizontally(tween(280, easing = PaceEase)) { (it * 0.16f).toInt() * sign }
-        val exit = fadeOut(tween(160, easing = PaceEase), targetAlpha = .45f) +
-            slideOutHorizontally(tween(240, easing = PaceEase)) { -(it * 0.12f).toInt() * sign }
-        return (enter togetherWith exit).using(null)
-    }
-
     if (tabs) {
-        val enter = fadeIn(tween(230, easing = PaceEase)) +
-            slideInHorizontally(tween(300, easing = PaceEase)) { (it * 0.06f).toInt() * sign } +
-            scaleIn(tween(300, easing = PaceEase), initialScale = 0.988f)
-        val exit = fadeOut(tween(180, easing = PaceEase)) +
-            slideOutHorizontally(tween(220, easing = PaceEase)) { -(it * 0.04f).toInt() * sign } +
-            scaleOut(tween(220, easing = PaceEase), targetScale = 0.992f)
-        return (enter togetherWith exit).apply { targetContentZIndex = 0f }.using(null)
+        val enter = fadeIn(tween(PaceMotion.TAB_IN, delayMillis = PaceMotion.TAB_GAP, easing = PaceEase))
+        val exit = fadeOut(tween(PaceMotion.TAB_OUT, easing = PaceEase))
+        return (enter togetherWith exit).apply { targetContentZIndex = 1f }.using(null)
     }
 
-    val enter = slideInHorizontally(tween(320, easing = PaceEase)) {
-            (it * if (forward) 1f else 0.22f).toInt() * sign
-        } +
-        (if (forward) EnterTransition.None else fadeIn(tween(180, easing = PaceEase), initialAlpha = .72f)) +
-        scaleIn(tween(320, easing = PaceEase), initialScale = .994f)
-    val exit = slideOutHorizontally(tween(320, easing = PaceEase)) {
-            (it * if (forward) 0.22f else 1f).toInt() * -sign
-        } +
-        fadeOut(tween(240, easing = PaceEase), targetAlpha = if (forward) .55f else .90f) +
-        scaleOut(tween(320, easing = PaceEase), targetScale = .992f)
-    return (enter togetherWith exit).apply { targetContentZIndex = targetState.depth.toFloat() }.using(null)
+    if (header) {
+        val travel = 0.12f
+        val enter = slideInHorizontally(tween(PaceMotion.HEADER, easing = PaceEase)) {
+                (it * travel * sign).toInt()
+            } + fadeIn(tween(PaceMotion.HEADER - 60, delayMillis = 30, easing = PaceEase), initialAlpha = .35f)
+        val exit = slideOutHorizontally(tween(PaceMotion.HEADER, easing = PaceEase)) {
+                (-it * travel * sign).toInt()
+            } + fadeOut(tween(PaceMotion.HEADER - 80, easing = PaceEase), targetAlpha = .40f)
+        return (enter togetherWith exit).apply { targetContentZIndex = if (forward) 1f else -1f }.using(null)
+    }
+
+    val back = 0.26f
+    val enter = slideInHorizontally(tween(PaceMotion.PAGE, easing = PaceEase)) {
+            (it * if (forward) 1f else back).toInt() * sign
+        } + fadeIn(tween(PaceMotion.PAGE - 40, delayMillis = 40, easing = PaceEase), initialAlpha = .90f)
+    val exit = slideOutHorizontally(tween(PaceMotion.PAGE, easing = PaceEase)) {
+            (it * if (forward) back else 1f).toInt() * -sign
+        } + fadeOut(tween(PaceMotion.PAGE - 40, easing = PaceEase), targetAlpha = .92f)
+    // push → the new page sits on top; pop → the page leaving stays on top and uncovers its parent.
+    return (enter togetherWith exit).apply { targetContentZIndex = if (forward) 1f else -1f }.using(null)
 }
 
 internal val LocalRealGlass = staticCompositionLocalOf { true }

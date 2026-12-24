@@ -2,6 +2,7 @@ package com.pace.elite
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -193,7 +194,9 @@ internal fun SettingsPreferencesSection(
     template: TemplatePlan,
     onTheme: (String) -> Unit,
     onOpenTemplate: () -> Unit,
-    onOpenHrZones: () -> Unit
+    onOpenHrZones: () -> Unit,
+    notifyEnabled: Boolean = false,
+    onNotify: (Boolean) -> Unit = {}
 ) {
     val c = MiuixTheme.colorScheme
     val themeLabel = when (theme) {
@@ -215,6 +218,24 @@ internal fun SettingsPreferencesSection(
             onSelect = onTheme
         )
         Spacer(Modifier.height(12.dp))
+        PaceHairline(dark)
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(value = notifyEnabled, role = Role.Switch, onValueChange = onNotify)
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("今日训练通知", color = c.onBackground, style = PaceT.Body15)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "每天 08:00 提醒今日课表，应用内更新时同步到通知栏与桌面小组件",
+                    color = c.onBackgroundVariant, style = PaceT.Meta.copy(lineHeight = 16.sp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            PaceCheckSquare(notifyEnabled, dark)
+        }
         PaceHairline(dark)
         PaceSettingsRow(
             title = "训练模板",

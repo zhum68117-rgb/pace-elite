@@ -52,20 +52,56 @@ internal data class LoadDay(val date: LocalDate, val entries: List<LoadEntry>) {
 
 // A bar represents the load of individual activities, not a breakdown inferred from the monthly totals.
 private val unclassifiedChars = Regex("[^A-Z0-9一-龥]")
-private fun benefit(code: String): Pair<LoadKind, String>? = when (
-    code.trim().uppercase(Locale.ROOT).replace(unclassifiedChars, "")
-) {
-    "LOWAEROBIC", "AEROBICLOW", "低强度有氧", "低有氧" -> LoadKind.LOW to "低强度有氧"
-    "RECOVERY", "AEROBICRECOVERY", "恢复", "恢复训练" -> LoadKind.LOW to "恢复"
-    "BASE", "AEROBICBASE", "基础训练", "基础" -> LoadKind.LOW to "基础训练"
-    "HIGHAEROBIC", "AEROBICHIGH", "高强度有氧", "高有氧" -> LoadKind.HIGH to "高强度有氧"
-    "TEMPO", "AEROBICTEMPO", "节奏", "节奏训练" -> LoadKind.HIGH to "节奏"
-    "THRESHOLD", "LACTATETHRESHOLD", "乳酸阈值", "阈值" -> LoadKind.HIGH to "阈值"
-    "VO2MAX", "最大摄氧量" -> LoadKind.HIGH to "最大摄氧量"
-    "ANAEROBIC", "无氧", "无氧训练" -> LoadKind.ANAEROBIC to "无氧"
-    "ANAEROBICCAPACITY", "无氧能力" -> LoadKind.ANAEROBIC to "无氧能力"
-    "SPRINT", "SPRINTING", "冲刺" -> LoadKind.ANAEROBIC to "冲刺"
-    else -> null
+private fun benefit(code: String): Pair<LoadKind, String>? {
+    val n = code.trim().uppercase(Locale.ROOT).replace(unclassifiedChars, "")
+    if (n.isEmpty()) return null
+    return when {
+        n == "LOWAEROBIC" || n == "AEROBICLOW" || n == "低强度有氧" || n == "低有氧" -> LoadKind.LOW to "低强度有氧"
+        n == "RECOVERY" || n == "AEROBICRECOVERY" || n == "恢复" || n == "恢复训练" -> LoadKind.LOW to "恢复"
+        n == "BASE" || n == "AEROBICBASE" || n == "基础训练" || n == "基础" -> LoadKind.LOW to "基础训练"
+        n == "HIGHAEROBIC" || n == "AEROBICHIGH" || n == "高强度有氧" || n == "高有氧" -> LoadKind.HIGH to "高强度有氧"
+        n == "TEMPO" || n == "AEROBICTEMPO" || n == "节奏" || n == "节奏训练" -> LoadKind.HIGH to "节奏"
+        n == "THRESHOLD" || n == "LACTATETHRESHOLD" || n == "乳酸阈值" || n == "阈值" -> LoadKind.HIGH to "阈值"
+        n == "VO2MAX" || n == "最大摄氧量" -> LoadKind.HIGH to "最大摄氧量"
+        n == "ANAEROBIC" || n == "无氧" || n == "无氧训练" -> LoadKind.ANAEROBIC to "无氧"
+        n == "ANAEROBICCAPACITY" || n == "无氧能力" -> LoadKind.ANAEROBIC to "无氧能力"
+        n == "SPRINT" || n == "SPRINTING" || n == "冲刺" -> LoadKind.ANAEROBIC to "冲刺"
+        // 带前缀 / 组合的标签（如 TRAINING_EFFECT_LABEL_AEROBIC_BASE）按包含关系兜底
+        n.contains("ANAEROBICCAPACITY") -> LoadKind.ANAEROBIC to "无氧能力"
+        n.contains("ANAEROBIC") || n.contains("无氧") -> LoadKind.ANAEROBIC to "无氧"
+        n.contains("SPRINT") || n.contains("冲刺") -> LoadKind.ANAEROBIC to "冲刺"
+        n.contains("VO2") || n.contains("最大摄氧量") -> LoadKind.HIGH to "最大摄氧量"
+        n.contains("THRESHOLD") || n.contains("阈值") -> LoadKind.HIGH to "阈值"
+        n.contains("TEMPO") || n.contains("节奏") -> LoadKind.HIGH to "节奏"
+        n.contains("HIGHAEROBIC") || n.contains("AEROBICHIGH") || n.contains("高强度有氧") -> LoadKind.HIGH to "高强度有氧"
+        n.contains("RECOVERY") || n.contains("恢复") -> LoadKind.LOW to "恢复"
+        n.contains("BASE") || n.contains("基础") -> LoadKind.LOW to "基础训练"
+        n.contains("LOWAEROBIC") || n.contains("AEROBICLOW") || n.contains("低强度有氧") -> LoadKind.LOW to "低强度有氧"
+        n.contains("AEROBIC") -> LoadKind.LOW to "低强度有氧"
+        else -> null
+    }
+}
+
+private fun trainingEffectNumber(o: JSONObject, vararg keys: String): Double? =
+    keys.firstNotNullOfOrNull { k -> o.optDouble(k, Double.NaN).takeIf { it.isFinite() && it > 0.0 } }
+
+/**
+ * 活动记录没有 trainingEffectLabel 时（例如椭圆机等 Garmin 只在详情里给标签的运动），
+ * 用 Garmin 自己算出的有氧 / 无氧 Training Effect 数值换算主效益，而不是直接显示“未知”。
+ * 分档参考 Garmin Connect：0.8–1.7 恢复 / 1.8–2.7 基础 / 2.8–3.7 节奏 / 3.8–4.7 阈值 / 4.8+ 最大摄氧量。
+ */
+internal fun benefitFromTrainingEffect(aerobic: Double?, anaerobic: Double?): Pair<LoadKind, String>? {
+    val a = aerobic?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+    val an = anaerobic?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+    if (a == 0.0 && an == 0.0) return null
+    if (an >= 2.0 && an >= a) return LoadKind.ANAEROBIC to "无氧"
+    return when {
+        a >= 4.8 -> LoadKind.HIGH to "最大摄氧量"
+        a >= 3.8 -> LoadKind.HIGH to "阈值"
+        a >= 2.8 -> LoadKind.HIGH to "节奏"
+        a >= 1.8 -> LoadKind.LOW to "基础训练"
+        else -> LoadKind.LOW to "恢复"
+    }
 }
 
 private fun JSONObject.loadEntry(): LoadEntry {
@@ -79,7 +115,10 @@ private fun JSONObject.loadEntry(): LoadEntry {
         primary != null -> primary
         else -> listOfNotNull(label("aerobicTrainingEffectMessage"), label("anaerobicTrainingEffectMessage"))
             .distinctBy { it.first }.singleOrNull()
-    }
+    } ?: benefitFromTrainingEffect(
+        trainingEffectNumber(this, "teAerobic", "aerobicTrainingEffect", "trainingEffect"),
+        trainingEffectNumber(this, "teAnaerobic", "anaerobicTrainingEffect")
+    )
     val load = listOf("load", "trainingLoad", "activityTrainingLoad").firstNotNullOfOrNull {
         optDouble(it, Double.NaN).takeIf { n -> n.isFinite() && n >= 0 }
     }

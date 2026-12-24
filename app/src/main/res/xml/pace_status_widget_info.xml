@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「今日状态」home-screen widget metadata (ColorOS / Android AppWidgetHost).
+  · 4×2 default cell, resizable down to a one-row strip and up to tall cards (extra load row)
+  · previewLayout (API 31+) gives the widget picker a faithful Nothing OS preview
+  · refresh: 30 min periodic + app push + TIME_SET / TIMEZONE_CHANGED / LOCALE_CHANGED
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeWidth="600dp"
+    android:maxResizeHeight="600dp"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/pace_status_widget"
+    android:previewLayout="@layout/pace_status_widget_preview"
+    android:description="@string/status_widget_description"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

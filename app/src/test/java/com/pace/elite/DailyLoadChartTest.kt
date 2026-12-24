@@ -47,12 +47,45 @@ class DailyLoadChartTest {
         assertEquals(0.0, days[5].total!!, 0.0)
     }
 
-    @Test fun legacyRecordsKeepFractionalLoadWithoutInventingBenefit() {
+    @Test fun legacyRecordsDeriveBenefitFromTrainingEffectNumbers() {
         val rows = JSONArray().put(JSONObject().put("start", end.toString() + " 08:20:00")
             .put("trainingLoad", 34.8).put("typeKey", "running").put("avgHR", 170).put("teAnaerobic", 4.5))
         val day = dailyLoads(rows, end, 7).last()
         assertEquals(34.8, day.total!!, 0.001)
+        assertEquals(LoadKind.ANAEROBIC, day.entries.single().kind)
+        assertEquals("无氧", day.entries.single().benefit)
+    }
+
+    @Test fun missingLabelFallsBackToTrainingEffectNumbers() {
+        val rows = JSONArray()
+            .put(JSONObject().put("date", end.toString()).put("name", "椭圆机").put("load", 209).put("teAerobic", 2.1))
+            .put(JSONObject().put("date", end.toString()).put("name", "阈值跑").put("load", 50).put("teAerobic", 4.0))
+            .put(JSONObject().put("date", end.toString()).put("name", "轻松跑").put("load", 20).put("aerobicTrainingEffect", 1.2))
+            .put(JSONObject().put("date", end.toString()).put("name", "间歇").put("load", 60).put("teAerobic", 3.0).put("teAnaerobic", 1.5))
+            .put(JSONObject().put("date", end.toString()).put("name", "冲刺").put("load", 15).put("teAerobic", 2.0).put("teAnaerobic", 3.2))
+        val day = dailyLoads(rows, end, 7).last()
+        assertEquals("基础训练", day.entries[0].benefit)
+        assertEquals(LoadKind.LOW, day.entries[0].kind)
+        assertEquals("阈值", day.entries[1].benefit)
+        assertEquals(LoadKind.HIGH, day.entries[1].kind)
+        assertEquals("恢复", day.entries[2].benefit)
+        assertEquals("节奏", day.entries[3].benefit)
+        assertEquals("无氧", day.entries[4].benefit)
+        assertEquals(LoadKind.ANAEROBIC, day.entries[4].kind)
+    }
+
+    @Test fun prefixedTrainingEffectLabelIsRecognised() {
+        val rows = JSONArray().put(activity(30, "TRAINING_EFFECT_LABEL_AEROBIC_BASE"))
+        val day = dailyLoads(rows, end, 7).last()
+        assertEquals(LoadKind.LOW, day.entries.single().kind)
+        assertEquals("基础训练", day.entries.single().benefit)
+    }
+
+    @Test fun activitiesWithoutAnyEffectDataStayUnknown() {
+        val rows = JSONArray().put(JSONObject().put("date", end.toString()).put("name", "椭圆机").put("load", 209))
+        val day = dailyLoads(rows, end, 7).last()
         assertEquals(LoadKind.UNKNOWN, day.entries.single().kind)
+        assertEquals("未知", day.entries.single().benefit)
     }
 
     @Test fun directFocusOverridesConflictingLabelsAndAmbiguousMessagesStayUnknown() {

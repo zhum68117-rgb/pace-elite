@@ -914,6 +914,7 @@ class PaceStore(context: Context) {
         put("activityLinks", JSONObject())      // iso -> linked activity id
         put("dayReviews", JSONObject())         // iso -> AI completion verdict for the linked activity
         put("weekEdits", JSONObject())          // week monday iso -> { longDay, qualityDay, scale }
+        put("notify", JSONObject().apply { put("enabled", false) })   // 今日训练通知 / 每日 08:00 提醒
     }
 
     private fun deepMerge(target: JSONObject, source: JSONObject) {
