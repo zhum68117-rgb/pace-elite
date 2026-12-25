@@ -46,10 +46,11 @@ internal fun PaceTextAction(
     align: Alignment = Alignment.CenterStart,
     onClick: () -> Unit
 ) {
+    val haptics = LocalPaceHaptics.current
     Box(
         modifier.heightIn(min = 44.dp).elasticPress(enabled, .03f)
             .clip(RoundedCornerShape(PaceN.ControlRadius))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button) { haptics.tap(); onClick() }
             .padding(horizontal = 4.dp),
         contentAlignment = align
     ) {

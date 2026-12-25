@@ -49,9 +49,14 @@ internal object PullCurve {
 }
 
 /** Consume only the unused downward component after the list and any inner scroller have moved. */
-private class PullConnection(private val scope: CoroutineScope, private val maxPull: Float) : NestedScrollConnection {
+private class PullConnection(
+    private val scope: CoroutineScope,
+    private val maxPull: Float,
+    private val onThreshold: () -> Unit
+) : NestedScrollConnection {
     var offset by mutableFloatStateOf(0f)
         private set
+    private var thresholdFired = false
     private var limit = maxPull
     private var drag = 0f
     private var motion: Job? = null
@@ -65,6 +70,7 @@ private class PullConnection(private val scope: CoroutineScope, private val maxP
     fun down() {
         fallback?.cancel()
         touching = true
+        thresholdFired = false
     }
 
     fun up() {
@@ -107,6 +113,7 @@ private class PullConnection(private val scope: CoroutineScope, private val maxP
         if (consumed == 0f) return Offset.Zero
         drag += consumed
         offset = PullCurve.offset(drag, limit)
+        if (!thresholdFired && offset >= limit * .62f) { thresholdFired = true; onThreshold() }
         return Offset(0f, consumed)
     }
 
@@ -118,6 +125,7 @@ private class PullConnection(private val scope: CoroutineScope, private val maxP
         if (ValueAnimator.areAnimatorsEnabled()) {
             drag += available.y
             offset = PullCurve.offset(drag, limit)
+            if (!thresholdFired && offset >= limit * .62f) { thresholdFired = true; onThreshold() }
         } else if (offset != 0f) {
             settle(0f)
         }
@@ -143,7 +151,8 @@ private class PullConnection(private val scope: CoroutineScope, private val maxP
 internal fun Modifier.pullRebound(): Modifier {
     val scope = rememberCoroutineScope()
     val maxPull = with(LocalDensity.current) { 128.dp.toPx() }
-    val pull = remember(scope, maxPull) { PullConnection(scope, maxPull) }
+    val haptics = LocalPaceHaptics.current
+    val pull = remember(scope, maxPull, haptics) { PullConnection(scope, maxPull) { haptics.threshold() } }
     return onSizeChanged { pull.resize(it.height) }
         .pointerInput(pull) {
             awaitEachGesture {

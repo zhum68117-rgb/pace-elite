@@ -1,5 +1,7 @@
 package com.pace.elite
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import android.graphics.Paint
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -78,6 +80,7 @@ fun V4AppBar(
     brand: Boolean = false
 ) {
     val c = MiuixTheme.colorScheme
+    val haptics = LocalPaceHaptics.current
     @Composable fun HeaderAction(onClick: () -> Unit, description: String? = null, content: @Composable () -> Unit) {
         // Circular 40dp surface button with a thin chevron (Nothing navigation spec).
         Box(
@@ -121,7 +124,14 @@ fun V4AppBar(
             }
             Spacer(Modifier.width(9.dp))
         }
-        Column(Modifier.weight(1f)) {
+        Column(
+            Modifier.weight(1f).pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = {
+                    haptics.confirm()
+                    PaceScrollToTop.request()
+                })
+            }
+        ) {
             Text(
                 title,
                 color = PaceN.display(dark),
@@ -162,6 +172,7 @@ fun V4Button(
     onClick: () -> Unit
 ) {
     val c = MiuixTheme.colorScheme
+    val haptics = LocalPaceHaptics.current
     val fg = when {
         !enabled -> PaceN.disabled(dark)
         signal -> Color.White
@@ -171,7 +182,7 @@ fun V4Button(
     Box(
         modifier.defaultMinSize(minHeight = if (compact) 36.dp else 46.dp)
             .paceAction(primary, enabled, dark, signal)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button) { haptics.tap(); onClick() }
             .padding(horizontal = if (compact) 14.dp else 20.dp, vertical = if (compact) 7.dp else 12.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -235,10 +246,11 @@ fun V4LineChart(
     val endPadding = if (showAxes) 12.dp else 8.dp
     val fractions = remember(values.size, xPositions) { chartFractions(values.size, xPositions) }
     val local = remember(values, labels, xPositions) { mutableStateOf<Int?>(null) }
+    val haptics = LocalPaceHaptics.current
     val current = rememberUpdatedState(if (onSelect == null) local.value else selectedIndex)
     val select = rememberUpdatedState(onSelect)
     val interactive = if (!showAxes || valid.isEmpty()) modifier else {
-        modifier.pointerInput(values, labels, fractions, startPadding, endPadding) {
+        modifier.pointerInput(values, labels, fractions, startPadding, endPadding, haptics) {
             val left = startPadding.toPx()
             val right = endPadding.toPx()
             awaitEachGesture {
@@ -252,6 +264,7 @@ fun V4LineChart(
                 fun report() {
                     if (last == drag.selection) return
                     last = drag.selection
+                    haptics.tick()
                     val callback = select.value
                     if (callback != null) callback(last) else local.value = last
                 }

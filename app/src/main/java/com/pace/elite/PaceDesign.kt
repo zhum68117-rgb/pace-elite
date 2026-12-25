@@ -96,6 +96,7 @@ internal fun PaceSegmentedChoice(
 ) {
     val c = MiuixTheme.colorScheme
     val dark = c.onBackground.luminance() > .5f
+    val haptics = LocalPaceHaptics.current
     val trackShape = RoundedCornerShape(8.dp)
     val itemShape = RoundedCornerShape(6.dp)
     Row(
@@ -114,7 +115,7 @@ internal fun PaceSegmentedChoice(
             Box(
                 Modifier.weight(1f).elasticPress(depth = .03f).clip(itemShape)
                     .background(thumb)
-                    .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(key) })
+                    .selectable(selected = isSelected, role = Role.Tab, onClick = { haptics.toggle(isSelected); onSelect(key) })
                     .padding(horizontal = 4.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {

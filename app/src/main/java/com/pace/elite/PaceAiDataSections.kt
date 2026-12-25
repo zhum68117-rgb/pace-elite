@@ -194,9 +194,13 @@ internal fun AiSuggestionSection(
 ) {
     val c = MiuixTheme.colorScheme
     val days = suggestion.optJSONArray("days") ?: JSONArray()
+    val diff = suggestion.optJSONArray("diff")
     val shown = minOf(days.length(), 7)
     Column(Modifier.fillMaxWidth()) {
-        PaceSectionHeader("SUGGESTION", PaceDotGlyph.Star, dark, right = "待应用 · ${days.length()} 天")
+        PaceSectionHeader(
+            "SUGGESTION", PaceDotGlyph.Star, dark,
+            right = "待应用 · ${if (diff != null) diff.length() else days.length()} 天"
+        )
         Spacer(Modifier.height(12.dp))
         Text(
             suggestion.optString("summary", "").ifBlank { "AI 已生成新的课表建议" },
@@ -207,7 +211,35 @@ internal fun AiSuggestionSection(
         Spacer(Modifier.height(8.dp))
         PaceHairline(dark)
         Spacer(Modifier.height(4.dp))
-        for (i in 0 until shown) {
+        if (diff != null) {
+            val count = minOf(diff.length(), 10)
+            for (i in 0 until count) {
+                val d = diff.optJSONObject(i) ?: continue
+                val before = jsonTitleList(d.optJSONArray("before"))
+                val after = jsonTitleList(d.optJSONArray("after"))
+                val locked = d.optBoolean("locked", false)
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.Top) {
+                    Text(
+                        d.optString("date", "").take(10), color = c.onBackgroundVariant, style = PaceT.Meta,
+                        modifier = Modifier.width(96.dp), maxLines = 1
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (locked) "$before → 已锁定，跳过" else "$before → $after",
+                            color = if (d.optBoolean("changed", true) && !locked) PaceN.display(dark) else c.onBackgroundVariant,
+                            style = PaceT.Body15, maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                        if (d.optBoolean("changed", true) && !locked) {
+                            Text("原：$before", color = c.onBackgroundVariant, style = PaceT.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (i < count - 1) PaceHairline(dark)
+            }
+            if (diff.length() > count) {
+                PaceFormNote("共 ${diff.length()} 天差异，仅显示前 $count 天。", dark)
+            }
+        } else for (i in 0 until shown) {
             val d = days.optJSONObject(i) ?: continue
             val items = d.optJSONArray("items") ?: JSONArray()
             val titles = (0 until items.length()).mapNotNull { k ->
@@ -295,7 +327,11 @@ internal fun DataBackupSection(
     text: String,
     onText: (String) -> Unit,
     onCopy: () -> Unit,
-    onImport: () -> Unit
+    onImport: () -> Unit,
+    snapshotDay: String? = null,
+    onExportFile: () -> Unit = {},
+    onImportFile: () -> Unit = {},
+    onRestoreSnapshot: () -> Unit = {}
 ) {
     val c = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
@@ -319,6 +355,16 @@ internal fun DataBackupSection(
             ) { onImport() }
             Spacer(Modifier.width(12.dp))
             PaceTextAction("复制数据", dark, align = Alignment.CenterEnd) { onCopy() }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PaceTextAction("导出文件", dark) { onExportFile() }
+            Spacer(Modifier.width(14.dp))
+            PaceTextAction("从文件导入", dark) { onImportFile() }
+            Spacer(Modifier.weight(1f))
+            if (snapshotDay != null) {
+                PaceTextAction("恢复 $snapshotDay 快照", dark, align = Alignment.CenterEnd) { onRestoreSnapshot() }
+            }
         }
     }
 }
@@ -498,4 +544,9 @@ internal fun AiBeliefsSection(
             PaceTextAction("清空全部信念", dark) { onClear() }
         }
     }
+}
+
+private fun jsonTitleList(arr: JSONArray?): String {
+    if (arr == null || arr.length() == 0) return "无安排"
+    return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { t -> t.isNotBlank() } }.joinToString(" + ").ifBlank { "无安排" }
 }

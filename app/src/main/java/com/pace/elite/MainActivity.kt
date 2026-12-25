@@ -42,7 +42,9 @@ class MainActivity : ComponentActivity() {
             // 动态字号：正常跟随系统，上限 1.3 倍，避免 58dp 顶栏 / 62dp 底栏等固定高度结构被撑破。
             val fontSafe = remember(density) { Density(density.density, density.fontScale.coerceAtMost(1.3f)) }
             if (s != null && g != null) {
-                CompositionLocalProvider(LocalDensity provides fontSafe) { PaceTypography { PaceApp(s, g) } }
+                CompositionLocalProvider(LocalDensity provides fontSafe) {
+                    PaceTypography { com.pace.elite.v2.PaceV2App(s, g) }
+                }
             } else {
                 Box(
                     Modifier.fillMaxSize()

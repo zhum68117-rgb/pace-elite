@@ -59,6 +59,7 @@ internal fun PaceTabBar(
     modifier: Modifier = Modifier
 ) {
     val border = PaceN.border(dark)
+    val haptics = LocalPaceHaptics.current
     Column(
         modifier.fillMaxWidth()
             .background(PaceN.bg(dark))
@@ -81,7 +82,7 @@ internal fun PaceTabBar(
                     Modifier.weight(1f).testTag("tab_$i").semantics {
                         contentDescription = item.description
                         this.selected = selected
-                    }.clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onSelect(i) }
+                    }.clickable(interactionSource = interaction, indication = null, role = Role.Tab) { haptics.tick(); onSelect(i) }
                         .padding(top = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center

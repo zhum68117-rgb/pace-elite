@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDateTime
 
-private val EDITOR_ZONES = listOf(
+internal val EDITOR_ZONES = listOf(
     "warm" to "热身", "e1" to "E1", "e2" to "E2", "z3" to "Z3", "z4" to "Z4", "z5" to "Z5",
     "rec" to "恢复", "walk" to "走", "run" to "跑"
 )
@@ -288,13 +288,13 @@ fun V4DayEditorScreen(
     }
 }
 
-private fun editorTypeLabel(type: String): String = when (type) {
+internal fun editorTypeLabel(type: String): String = when (type) {
     "running" -> "跑步"; "treadmill" -> "跑步机"; "elliptical" -> "椭圆机"; "strength" -> "力量"
     "rehab" -> "康复"; "rest" -> "全休"; "test" -> "测试"; else -> type
 }
 
 @Composable
-private fun EditorChip(text: String, selected: Boolean, dark: Boolean, onClick: () -> Unit) {
+internal fun EditorChip(text: String, selected: Boolean, dark: Boolean, onClick: () -> Unit) {
     val c = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(PaceN.ControlRadius)
     val bg = if (selected) PaceN.display(dark) else Color.Transparent
@@ -310,7 +310,7 @@ private fun EditorChip(text: String, selected: Boolean, dark: Boolean, onClick: 
 }
 
 @Composable
-private fun EditorChipRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+internal fun EditorChipRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically

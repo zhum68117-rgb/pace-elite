@@ -111,13 +111,28 @@ internal class CoachChatRunner(private val store: PaceStore, private val scope: 
         job = scope.launch {
             try {
                 val outcome = withContext(Dispatchers.IO) {
+                    val longMem = CoachLongMemory.activeSummary(store.data)
+                    val effectiveSystem = systemPrompt + "\n" + CoachLongMemory.rules + "\n" + CoachActionCenter.rules +
+                        if (longMem.isBlank()) "" else "\n【已记住的长期信息】\n$longMem"
                     CoachResearch.run(
                         question = question, level = level, webEnabled = webEnabled,
-                        context = context, systemPrompt = systemPrompt, history = history,
+                        context = context, systemPrompt = effectiveSystem, history = history,
                         chat = { sp, hist, up ->
-                            val arr = JSONArray()
-                            hist.forEach { arr.put(it.toJson()) }
-                            GarminService.postChatWithHistory("$base/chat/completions", apiKey, model, sp, arr, up)
+                            val rawChat: (String, List<CoachTurn>, String) -> String = { system, turns, prompt ->
+                                val arr = JSONArray()
+                                turns.forEach { arr.put(it.toJson()) }
+                                GarminService.postChatWithHistory("$base/chat/completions", apiKey, model, system, arr, prompt)
+                            }
+                            if (up.contains("【用户问题】")) {
+                                CoachTools.runWithTools(
+                                    rawChat = rawChat,
+                                    systemPrompt = sp,
+                                    history = hist,
+                                    userPrompt = up,
+                                    store = store,
+                                    onStatus = { s -> scope.launch { if (myToken == token) phase = s } }
+                                )
+                            } else rawChat(sp, hist, up)
                         },
                         transport = { url, timeoutMs -> WebLit.httpGet(url, timeoutMs) },
                         cacheGet = { k -> store.webCacheGet(k) },
@@ -127,10 +142,23 @@ internal class CoachChatRunner(private val store: PaceStore, private val scope: 
                 }
                 if (myToken != token) return@launch
                 val (noMemory, ops) = CoachMemory.split(outcome.answer)
-                val (clean, planJson) = CoachChatPlan.split(noMemory)
-                if (planJson != null) {
-                    val profile = store.profile()
-                    val template = store.template()
+                val (noLong, longOps) = CoachLongMemory.split(noMemory)
+                val (noAction, actionJson) = CoachActionCenter.split(noLong)
+                val (clean, planJson) = CoachChatPlan.split(noAction)
+                val todayIso = LocalDate.now().toString()
+                if (longOps != null) {
+                    store.mutate { st -> CoachLongMemory.apply(st, longOps, todayIso) }
+                }
+                val profile = store.profile()
+                val template = store.template()
+                var proposed = false
+                if (actionJson != null) {
+                    store.mutate { st ->
+                        CoachActionCenter.buildProposal(st, profile, template, actionJson)
+                            ?.let { st.put("dayPlanSuggestions", it); proposed = true }
+                    }
+                }
+                if (!proposed && planJson != null) {
                     val iso = LocalDate.now().toString()
                     store.mutate { st ->
                         CoachPlanCodec.buildChatSuggestion(st, profile, template, iso, planJson, clean.take(120))

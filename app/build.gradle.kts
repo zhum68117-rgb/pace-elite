@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -12,8 +13,8 @@ android {
         applicationId = "com.pace.elite"
         minSdk = 33
         targetSdk = 36
-        versionCode = 62
-        versionName = "4.2.0"
+        versionCode = 63
+        versionName = "4.3.0"
         manifestPlaceholders["paceLabel"] = "Pace Elite"
     }
     buildTypes {
@@ -31,6 +32,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources.excludes += setOf("META-INF/**", "licenses/**")
@@ -51,6 +53,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.navigation:navigation-compose:2.9.5")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc01")
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc01")
     implementation("top.yukonga.miuix.kmp:miuix-material-android:0.9.5-rc01")

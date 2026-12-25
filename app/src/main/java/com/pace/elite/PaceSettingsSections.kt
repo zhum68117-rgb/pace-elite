@@ -196,8 +196,12 @@ internal fun SettingsPreferencesSection(
     onOpenTemplate: () -> Unit,
     onOpenHrZones: () -> Unit,
     notifyEnabled: Boolean = false,
-    onNotify: (Boolean) -> Unit = {}
+    onNotify: (Boolean) -> Unit = {},
+    showHaptics: Boolean = false,
+    hapticsEnabled: Boolean = true,
+    onHaptics: (Boolean) -> Unit = {}
 ) {
+    val haptics = LocalPaceHaptics.current
     val c = MiuixTheme.colorScheme
     val themeLabel = when (theme) {
         "light" -> "浅色"
@@ -221,7 +225,10 @@ internal fun SettingsPreferencesSection(
         PaceHairline(dark)
         Row(
             Modifier.fillMaxWidth()
-                .toggleable(value = notifyEnabled, role = Role.Switch, onValueChange = onNotify)
+                .toggleable(value = notifyEnabled, role = Role.Switch) { on ->
+                    haptics.toggle(on)
+                    onNotify(on)
+                }
                 .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -237,6 +244,29 @@ internal fun SettingsPreferencesSection(
             PaceCheckSquare(notifyEnabled, dark)
         }
         PaceHairline(dark)
+        if (showHaptics) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .toggleable(value = hapticsEnabled, role = Role.Switch) { on ->
+                        haptics.toggle(on)
+                        onHaptics(on)
+                    }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("触感反馈", color = c.onBackground, style = PaceT.Body15)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "轻触、确认、错误、下拉与图表拖动反馈；跟随系统触感设置",
+                        color = c.onBackgroundVariant, style = PaceT.Meta.copy(lineHeight = 16.sp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                PaceCheckSquare(hapticsEnabled, dark)
+            }
+            PaceHairline(dark)
+        }
         PaceSettingsRow(
             title = "训练模板",
             trailing = "E1 ${template.e1Min}m · E2 ${template.e2Min}m · 长课 ${template.longMin}m",

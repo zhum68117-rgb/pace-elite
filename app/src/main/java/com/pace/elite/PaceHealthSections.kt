@@ -1,5 +1,12 @@
 package com.pace.elite
 
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import android.animation.ValueAnimator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -242,10 +249,10 @@ internal fun HealthMetricHeroSection(
             if (avg == null) {
                 Text("—", color = PaceN.muted(dark), style = PaceT.DisplaySmall, maxLines = 1)
             } else {
-                Text(
-                    v4NumText(avg, def.digits),
-                    color = if (status == "warn") PaceN.accentText(dark) else PaceN.display(dark),
-                    style = PaceT.DisplaySmall, maxLines = 1
+                GrowingHeroNumber(
+                    value = avg,
+                    digits = def.digits,
+                    color = if (status == "warn") PaceN.accentText(dark) else PaceN.display(dark)
                 )
                 if (def.unit.isNotEmpty()) {
                     Spacer(Modifier.width(6.dp))
@@ -264,13 +271,15 @@ internal fun HealthMetricHeroSection(
         } else if (valid.isEmpty()) {
             Text("暂无足够数据，继续记录后显示趋势。", color = c.onBackgroundVariant, style = PaceT.Body15)
         } else {
-            V4LineChart(
-                values, labels,
-                if (status == "warn") PaceN.accentText(dark) else healthColor(def.key, dark),
-                modifier = Modifier.fillMaxWidth().height(180.dp),
-                reference = range, unit = def.unit,
-                yFormat = { v -> v4NumText(v.toDouble(), def.digits) }
-            )
+            RevealChart(def.key to rangeDays) {
+                V4LineChart(
+                    values, labels,
+                    if (status == "warn") PaceN.accentText(dark) else healthColor(def.key, dark),
+                    modifier = Modifier.fillMaxWidth().height(180.dp),
+                    reference = range, unit = def.unit,
+                    yFormat = { v -> v4NumText(v.toDouble(), def.digits) }
+                )
+            }
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth()) {
@@ -284,6 +293,52 @@ internal fun HealthMetricHeroSection(
                 HealthStatCell("最高", mx?.let { v4HealthValue(it, def) } ?: "—", dark, Modifier.weight(1f))
             }
         }
+    }
+}
+
+
+/** Hero 数字从 0 生长到目标值；动画结束后的文案仍是原始 v4NumText。 */
+@Composable
+private fun GrowingHeroNumber(value: Double, digits: Int, color: Color) {
+    val animated = remember { ValueAnimator.areAnimatorsEnabled() }
+    val progress = remember { Animatable(if (animated) 0f else 1f) }
+    LaunchedEffect(value) {
+        if (!animated) {
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(520, easing = PaceEase))
+    }
+    Text(
+        v4NumText(if (progress.value >= 1f) value else value * progress.value, digits),
+        color = color,
+        style = PaceT.DisplaySmall,
+        maxLines = 1
+    )
+}
+
+/** 折线图从左向右揭示；只改变绘制裁切，最终像素与静态图表一致。 */
+@Composable
+private fun RevealChart(key: Any?, content: @Composable () -> Unit) {
+    val animated = remember { ValueAnimator.areAnimatorsEnabled() }
+    val reveal = remember { Animatable(if (animated) 0f else 1f) }
+    LaunchedEffect(key) {
+        if (!animated) {
+            reveal.snapTo(1f)
+            return@LaunchedEffect
+        }
+        reveal.snapTo(0f)
+        reveal.animateTo(1f, tween(480, easing = PaceEase))
+    }
+    Box(
+        Modifier.fillMaxWidth().drawWithContent {
+            clipRect(right = size.width * reveal.value.coerceIn(0f, 1f)) {
+                this@drawWithContent.drawContent()
+            }
+        }
+    ) {
+        content()
     }
 }
 

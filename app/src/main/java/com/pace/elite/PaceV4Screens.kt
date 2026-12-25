@@ -349,7 +349,7 @@ internal fun v4TrainingToneCode(raw: String): String {
     }
 }
 
-private fun v4TrainingSummary(
+internal fun v4TrainingSummary(
     garmin: JSONObject,
     activities: JSONArray,
     vo2Fallback: Double?
@@ -586,8 +586,19 @@ internal fun V4CoachScreen(
                     )
                 }
                 item(key = "today") {
+                    val todayDone = !today.isNotice && store.done(today.iso)
+                    val weekDoneDays = currentWeek?.days
+                        ?.filter { !it.isNotice && store.done(it.iso) }
+                        ?.map { it.iso }
+                        ?.toSet()
+                        .orEmpty()
+                    val buttonLabel = when {
+                        today.isNotice -> if (store.profile().planDates()?.goal?.toString().orEmpty() < today.iso) "设置目标" else "查看计划"
+                        todayDone -> "已完成"
+                        today.isRestDay -> "查看安排"
+                        else -> "去训练"
+                    }
                     CoachTodaySection(
-                        store = store,
                         dark = dark,
                         profile = profile,
                         today = today,
@@ -597,6 +608,9 @@ internal fun V4CoachScreen(
                         aiSummary = aiSummary,
                         currentWeek = currentWeek,
                         doneDays = doneDays,
+                        done = todayDone,
+                        weekDoneDays = weekDoneDays,
+                        buttonLabel = buttonLabel,
                         onRecovery = onRecovery,
                         onOpenTraining = onOpenTraining
                     )
@@ -622,7 +636,7 @@ internal fun V4CoachScreen(
     }
 }
 
-private fun baseDesc(ev: EvalResult?): String = when (ev?.status) {
+internal fun baseDesc(ev: EvalResult?): String = when (ev?.status) {
     "green" -> "恢复状态良好，按当前训练计划执行并关注训练感受。"
     "amber" -> "恢复一般，建议降低强度或缩短时长，避免高强度堆叠。"
     "red" -> "恢复不足，优先休息并留意疼痛反应。"
@@ -759,15 +773,18 @@ fun V4HrZonesScreen(profile: Profile, dark: Boolean, backdrop: LayerBackdrop?) {
 // Health helpers
 // ---------------------------------------------------------------------------
 
-private fun v4MergedHealth(store: PaceStore, health: JSONArray): List<JSONObject> {
+private fun v4MergedHealth(store: PaceStore, health: JSONArray): List<JSONObject> =
+    v4MergedHealth(store.data, health)
+
+internal fun v4MergedHealth(data: JSONObject, health: JSONArray): List<JSONObject> {
     val map = sortedMapOf<String, JSONObject>()
-    val gh = store.data.optJSONObject("garmin")?.optJSONArray("health") ?: health
+    val gh = data.optJSONObject("garmin")?.optJSONArray("health") ?: health
     for (i in 0 until gh.length()) {
         val h = gh.optJSONObject(i) ?: continue
         val d = h.optString("date", ""); if (d.isEmpty()) continue
         map[d] = JSONObject(h.toString())
     }
-    val daily = store.data.optJSONObject("daily")
+    val daily = data.optJSONObject("daily")
     if (daily != null) {
         for (d in daily.keys()) {
             val rec = daily.optJSONObject(d) ?: continue
@@ -970,7 +987,7 @@ internal fun v4HealthSummaryRange(records: List<JSONObject>, days: Int): String 
 // History
 // ---------------------------------------------------------------------------
 
-private fun v4ActLocalDate(act: JSONObject): LocalDate? {
+internal fun v4ActLocalDate(act: JSONObject): LocalDate? {
     val s = act.optString("date", "").ifEmpty { v4ActStart(act).take(10) }
     return try { LocalDate.parse(s) } catch (_: Exception) { null }
 }

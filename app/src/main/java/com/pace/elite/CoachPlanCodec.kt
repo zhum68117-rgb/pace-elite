@@ -128,7 +128,7 @@ internal object CoachPlanCodec {
     }
 
     /** A day is locked when the user already owns it: hand-edited, legacy override, or marked done. */
-    private fun lockedDay(state: JSONObject, iso: String): Boolean {
+    internal fun lockedDay(state: JSONObject, iso: String): Boolean {
         if (state.manualOverride(iso).isNotBlank()) return true
         if (state.optJSONObject("done")?.optBoolean(iso, false) == true) return true
         val stored = state.optJSONObject("dayPlans")?.optJSONObject(iso) ?: return false

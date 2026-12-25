@@ -152,6 +152,7 @@ internal fun PaceWeekdayPicker(
 ) {
     val c = MiuixTheme.colorScheme
     val dark = c.onBackground.luminance() > .5f
+    val haptics = LocalPaceHaptics.current
     Column(modifier.fillMaxWidth().padding(top = 12.dp)) {
         Text(title.uppercase(), color = c.onBackgroundVariant, style = PaceT.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(8.dp))
@@ -166,7 +167,7 @@ internal fun PaceWeekdayPicker(
                         .clip(shape).background(fill)
                         .border(1.dp, if (on) PaceN.display(dark) else if (enabled) PaceN.borderVisible(dark) else PaceN.border(dark), shape)
                         .semantics { contentDescription = "$title，周$label" }
-                        .toggleable(value = on, enabled = enabled, role = Role.Checkbox) { select(index) },
+                        .toggleable(value = on, enabled = enabled, role = Role.Checkbox) { haptics.toggle(!on); select(index) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

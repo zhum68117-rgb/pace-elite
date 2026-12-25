@@ -125,7 +125,6 @@ private fun CoachStatCell(label: String, value: String, dark: Boolean, modifier:
 
 @Composable
 internal fun CoachTodaySection(
-    store: PaceStore,
     dark: Boolean,
     profile: Profile,
     today: PlanDay,
@@ -135,11 +134,13 @@ internal fun CoachTodaySection(
     aiSummary: String?,
     currentWeek: PlanWeek?,
     doneDays: Int,
+    done: Boolean,
+    weekDoneDays: Set<String>,
+    buttonLabel: String,
     onRecovery: () -> Unit,
     onOpenTraining: () -> Unit
 ) {
     val c = MiuixTheme.colorScheme
-    val done = !today.isNotice && store.done(today.iso)
     val resting = today.isRestDay
     val headline = when {
         status == "red" -> "恢复优先"
@@ -235,12 +236,7 @@ internal fun CoachTodaySection(
             }
             Spacer(Modifier.width(10.dp))
             V4Button(
-                when {
-                    today.isNotice -> if (store.profile().planDates()?.goal?.toString().orEmpty() < today.iso) "设置目标" else "查看计划"
-                    done -> "已完成"
-                    resting -> "查看安排"
-                    else -> "去训练"
-                },
+                buttonLabel,
                 compact = true, primary = !done, dark = dark,
                 signal = !done && !resting && !today.isNotice && status != "red",
                 dot = if (!done && !resting && !today.isNotice) PaceDotGlyph.Play else null,
@@ -258,7 +254,7 @@ internal fun CoachTodaySection(
                 Spacer(Modifier.width(16.dp))
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     currentWeek.days.forEach { d ->
-                        val dayDone = !d.isNotice && store.done(d.iso)
+                        val dayDone = !d.isNotice && d.iso in weekDoneDays
                         Box(
                             Modifier.weight(1f).height(4.dp)
                                 .background(if (dayDone) PaceN.display(dark) else PaceN.border(dark))
@@ -432,9 +428,29 @@ internal fun CoachChatThread(
                         .border(1.dp, PaceN.borderVisible(dark), RoundedCornerShape(PaceN.ControlRadius))
                         .padding(12.dp)
                 ) {
-                    Text("教练建议修改今日课表", color = c.onBackgroundVariant, style = PaceT.Meta)
+                    Text(
+                        if (suggestion.optJSONArray("diff") != null) "教练建议调整训练安排" else "教练建议修改今日课表",
+                        color = c.onBackgroundVariant, style = PaceT.Meta
+                    )
                     Spacer(Modifier.height(4.dp))
                     Text(suggestion.optString("summary", ""), color = c.onBackground, style = PaceT.Body15)
+                    val diff = suggestion.optJSONArray("diff")
+                    if (diff != null && diff.length() > 0) {
+                        Spacer(Modifier.height(6.dp))
+                        for (i in 0 until minOf(diff.length(), 3)) {
+                            val row = diff.optJSONObject(i) ?: continue
+                            val after = (0 until (row.optJSONArray("after")?.length() ?: 0))
+                                .mapNotNull { row.optJSONArray("after")?.optString(it) }
+                                .joinToString(" + ").ifBlank { "无安排" }
+                            Text(
+                                "${row.optString("date", "").take(10)} → $after" + if (row.optBoolean("locked", false)) "（锁定）" else "",
+                                color = c.onBackgroundVariant, style = PaceT.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (diff.length() > 3) {
+                            Text("等 ${diff.length()} 天变更，可在 AI 教练配置页确认", color = c.onBackgroundVariant, style = PaceT.Meta)
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         V4Button("应用到今日课表", Modifier.weight(1f), primary = true, dark = dark, compact = true) { onApplySuggestion() }

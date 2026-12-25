@@ -758,6 +758,7 @@ fun PaceButton(
     signal: Boolean = false, dot: PaceDotGlyph? = null, onClick: () -> Unit
 ) {
     val c = MiuixTheme.colorScheme
+    val haptics = LocalPaceHaptics.current
     val dark = c.onBackground.luminance() > .5f
     val fg = when {
         !enabled -> PaceN.disabled(dark)
@@ -766,7 +767,7 @@ fun PaceButton(
         else -> c.onBackground
     }
     Box(modifier.defaultMinSize(minHeight = 44.dp).paceAction(filled, enabled, dark, signal)
-        .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+        .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button) { haptics.tap(); onClick() }
         .padding(vertical = 10.dp, horizontal = 18.dp), contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (dot != null) {
@@ -780,7 +781,7 @@ fun PaceButton(
 }
 
 @Composable
-private fun TrainScreen(
+internal fun TrainScreen(
     store: PaceStore, dark: Boolean, backdrop: LayerBackdrop?, weeks: List<PlanWeek>, weekIndex: Int, week: PlanWeek?, day: PlanDay, todayIso: String,
     connected: Boolean, pushing: Boolean,
     onSelectIso: (String) -> Unit, onSelectWeek: (Int) -> Unit, onOpenDaily: (String) -> Unit,

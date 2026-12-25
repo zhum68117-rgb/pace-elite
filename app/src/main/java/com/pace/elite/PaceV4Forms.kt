@@ -540,6 +540,39 @@ fun V4DataScreen(
     val context = LocalContext.current
     var text by remember { mutableStateOf(store.exportState()) }
     var confirmReset by remember { mutableStateOf(false) }
+    var snapshotDay by remember { mutableStateOf(store.latestSnapshotDay()) }
+
+    fun importRaw(raw: String) {
+        if (store.importState(raw)) {
+            text = store.exportState()
+            onClearSession(); onToast("已导入，请重新连接佳明")
+        } else onToast("JSON 格式不正确")
+    }
+
+    // 系统文件选择器：导出 / 导入 .json 备份文件（不依赖剪贴板）。
+    val exportFile = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(store.exportState().toByteArray()) }
+            onToast("已导出备份文件")
+        } catch (_: Exception) {
+            onToast("导出失败")
+        }
+    }
+    val importFile = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            importRaw(raw)
+        } catch (_: Exception) {
+            onToast("读取文件失败")
+        }
+    }
+
     LazyColumn(
         Modifier.fillMaxSize().imePadding().navigationBarsPadding().pullRebound(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = PaceN.PageTop, bottom = 40.dp),
@@ -553,10 +586,15 @@ fun V4DataScreen(
                     cm.setPrimaryClip(ClipData.newPlainText("PaceElite", store.exportState()))
                     onToast("已复制到剪贴板")
                 },
-                onImport = {
-                    if (store.importState(text)) {
-                        onClearSession(); onToast("已导入，请重新连接佳明")
-                    } else onToast("JSON 格式不正确")
+                onImport = { importRaw(text) },
+                snapshotDay = snapshotDay,
+                onExportFile = { exportFile.launch("PaceElite-${store.latestSnapshotDay() ?: "backup"}.json") },
+                onImportFile = { importFile.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                onRestoreSnapshot = {
+                    if (store.restoreLatestSnapshot()) {
+                        text = store.exportState(); confirmReset = false
+                        onClearSession(); onToast("已从快照恢复，请重新连接佳明")
+                    } else onToast("没有可用快照")
                 }
             )
         }

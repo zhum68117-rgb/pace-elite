@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +42,18 @@ internal fun PaceWeekStrip(
     week: PlanWeek, selection: String, store: PaceStore, dark: Boolean, onDay: (String) -> Unit,
     todayIso: String? = null
 ) {
+    val doneDays = remember(week, store.data) {
+        week.days.filter { !it.isNotice && store.done(it.iso) }.map { it.iso }.toSet()
+    }
+    PaceWeekStrip(week, selection, doneDays, dark, onDay, todayIso)
+}
+
+/** v2 纯状态重载：调用方直接传入已完成日期，不把 store 带进 Composable。 */
+@Composable
+internal fun PaceWeekStrip(
+    week: PlanWeek, selection: String, doneDays: Set<String>, dark: Boolean, onDay: (String) -> Unit,
+    todayIso: String? = null
+) {
     val c = MiuixTheme.colorScheme
     val layoutDirection = LocalLayoutDirection.current
     val firstSlot = java.time.LocalDate.parse(week.days.first().iso).dayOfWeek.value - 1
@@ -66,7 +79,7 @@ internal fun PaceWeekStrip(
                     return@repeat
                 }
                 val selected = selection == day.iso
-                val done = !day.isNotice && store.done(day.iso)
+                val done = !day.isNotice && day.iso in doneDays
                 val label by animateColorAsState(if (selected) onInk else c.onBackground, label = "Date ink")
                 val dim by animateColorAsState(if (selected) onInk.copy(alpha = .62f) else c.onBackgroundVariant, label = "Date dim")
                 val marker = when {

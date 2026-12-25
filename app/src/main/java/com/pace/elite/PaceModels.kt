@@ -858,7 +858,16 @@ internal fun parseDayPlanStored(iso: String, o: JSONObject): PlanDay? {
         origin = o.optString("origin", "").trim().takeIf { it.isNotEmpty() })
 }
 
+/** 每日滚动快照：每天首次写盘时把状态另存一份到 files/backups，保留最近 7 天。 */
+internal object PaceSnapshots {
+    const val MAX = 7
+    fun fileName(day: String): String = "state-$day.json"
+    /** 按文件名（ISO 日期前缀）排序后只保留最新 max 份。 */
+    fun keep(names: List<String>, max: Int = MAX): List<String> = names.sorted().takeLast(max)
+}
+
 class PaceStore(context: Context) {
+    private val appDir: java.io.File = context.applicationContext.filesDir
     private val prefs: SharedPreferences = context.getSharedPreferences("pace_elite_state", Context.MODE_PRIVATE)
     private val detailPrefs: SharedPreferences = context.getSharedPreferences("pace_elite_activity_details", Context.MODE_PRIVATE)
     private val webCachePrefs: SharedPreferences = context.getSharedPreferences("pace_elite_web_cache", Context.MODE_PRIVATE)
@@ -927,13 +936,19 @@ class PaceStore(context: Context) {
 
     private fun load() {
         val fresh = defaultState()
+        var parsedOk = false
         try {
             val raw = prefs.getString("state", "") ?: ""
             if (raw.isNotEmpty()) {
                 val parsed = JSONObject(raw)
                 deepMerge(fresh, parsed)
+                parsedOk = true
             }
         } catch (_: Exception) {}
+        if (!parsedOk) {
+            // 主状态损坏：退回最近一份每日快照，避免打开应用变成空数据。
+            try { latestSnapshotText()?.let { deepMerge(fresh, JSONObject(it)) } } catch (_: Exception) {}
+        }
         // 没走完引导的旧状态里可能还留着以前写死的预置资料，清掉，让用户自己填。
         val saved = fresh.optJSONObject("profile")
         if (saved == null || !saved.optBoolean("onboarded", false)) {
@@ -995,11 +1010,46 @@ class PaceStore(context: Context) {
                 if (seq < saveLatest.get()) return@execute   // 已有更新的快照排队，跳过这次
                 try {
                     prefs.edit().putString("state", snapshot.toString()).apply()
+                    writeDailySnapshot(snapshot)
                 } catch (_: Exception) {}
             }
         } catch (_: Exception) {
         }
     }
+
+    private val backupDir: java.io.File get() = java.io.File(appDir, "backups")
+
+    /** 每天第一次写盘后落一份快照（后台写盘线程），保留最近 7 份。 */
+    private fun writeDailySnapshot(snapshot: JSONObject) {
+        try {
+            val dir = backupDir
+            if (!dir.exists() && !dir.mkdirs()) return
+            val f = java.io.File(dir, PaceSnapshots.fileName(LocalDate.now().toString()))
+            if (f.exists()) return
+            f.writeText(snapshot.toString())
+            val names = dir.list { _, n -> n.startsWith("state-") && n.endsWith(".json") }?.toList().orEmpty()
+            val keep = PaceSnapshots.keep(names).toSet()
+            names.filter { it !in keep }.forEach { runCatching { java.io.File(dir, it).delete() } }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun latestSnapshotText(): String? = try {
+        val dir = backupDir
+        dir.list { _, n -> n.startsWith("state-") && n.endsWith(".json") }?.sorted()?.lastOrNull()
+            ?.let { java.io.File(dir, it).readText() }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** 最新一份每日快照的日期（YYYY-MM-DD；没有快照时 null）。 */
+    fun latestSnapshotDay(): String? =
+        backupDir.list { _, n -> n.startsWith("state-") && n.endsWith(".json") }?.sorted()?.lastOrNull()
+            ?.removePrefix("state-")?.removeSuffix(".json")
+
+    /** 从最新快照恢复（状态损坏 / 误操作时用）。 */
+    @Synchronized
+    fun restoreLatestSnapshot(): Boolean = latestSnapshotText()?.let { importState(it) } ?: false
 
     @Synchronized
     fun mutate(block: (JSONObject) -> Unit) {
